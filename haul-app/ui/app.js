@@ -246,6 +246,7 @@ async function openAdd(pre) {
   $('#addDir').value = '';
   $('#addConns').value = S.settings.connections || 8;
   $('#addSum').value = '';
+  $('#addMirrors').value = (pre.mirrors || []).join('\n');
   $('#addWarn').hidden = true;
   $('#addStart').textContent = 'Start download';
   openDialog('addDlg');
@@ -265,6 +266,7 @@ async function resolveNow() {
   A.resolved = R; A.choice = 0;
   src.innerHTML = `<b>${esc(R.source)}</b>${R.note ? ' · ' + esc(R.note) : ''}`;
   $('#addConns').closest('.field').style.display = R.kind === 'http' ? '' : 'none';
+  $('#addMirrorsField').style.display = R.kind === 'http' ? '' : 'none';
   if (R.name && !$('#addName').value) $('#addName').value = R.name;
   if (R.choices.length) {
     ch.hidden = false;
@@ -321,6 +323,7 @@ async function submitAdd(start) {
     url, kind: R.kind, file_name: $('#addName').value.trim() || null, save_dir: $('#addDir').value.trim() || null,
     connections: Number($('#addConns').value) || null, start, headers: A.headers, checksum: $('#addSum').value.trim() || null,
     format_id: R.kind === 'video' ? A.fmt : null, source: A.source, allow_duplicate: A.dup,
+    mirrors: R.kind === 'http' ? $('#addMirrors').value.split(/\s+/).filter((m) => /^https?:\/\//i.test(m)) : [],
   };
   if (R.kind === 'video' && !A.video) { toast('Wait for the video page to be read first'); return; }
   const res = await call('add', { req });

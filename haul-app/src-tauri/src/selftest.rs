@@ -26,7 +26,10 @@ pub async fn run(eng: Arc<Engine>, urls: String) {
         let url = r.choices.first().map(|c| c.url.clone()).unwrap_or(r.url.clone());
         let add = eng.add(AddRequest {
             url: url.clone(), kind: Some(r.kind.clone()), save_dir: dir.clone(), start: true, allow_duplicate: true,
-            file_name: r.choices.first().map(|c| c.name.clone()), ..Default::default()
+            file_name: r.choices.first().map(|c| c.name.clone()),
+            // HAUL_SELFTEST_MIRRORS="url url": other links to the same file, for every download
+            mirrors: std::env::var("HAUL_SELFTEST_MIRRORS").map(|m| vec![m]).unwrap_or_default(),
+            ..Default::default()
         });
         let id = match add {
             Ok(a) => a.id.unwrap(),

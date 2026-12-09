@@ -109,8 +109,7 @@ const MAX_MIRRORS: usize = 8;
 
 fn clean_mirrors(url: &str, list: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for m in list.iter().flat_map(|m| m.split(['
-', '', ' ', '	'])) {
+    for m in list.iter().flat_map(|m| m.split(char::is_whitespace)) {
         let m = m.trim();
         if (m.starts_with("http://") || m.starts_with("https://")) && m != url && !out.iter().any(|o| o == m) {
             out.push(m.to_string());
@@ -214,8 +213,7 @@ impl Engine {
         let mut hdrs = req.headers.clone();
         let mirrors = clean_mirrors(&url, &req.mirrors);
         if kind == "http" && !mirrors.is_empty() {
-            hdrs.insert(":mirrors".into(), mirrors.join("
-"));
+            hdrs.insert(":mirrors".into(), mirrors.join("\n"));
         }
         let headers = serde_json::to_string(&hdrs)?;
         let status = if req.start { "queued" } else { "paused" };
@@ -779,7 +777,132 @@ async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, ask: &As
     }
 }
 
-async fn worker(sh: Arc<Shared>, client: Client, url: String, ask: Ask, resumable: bool, job: Arc<Job>) -> Result<()> {
+// ---------------------------------------------------------------- mirrors
+
+/// One place the file is read from: the link itself (always first) or a mirror.
+struct Source {
+    url: String,
+    ask: Ask,
+    headers: HashMap<String, String>,
+    fails: AtomicU32, // failed pieces in a row
+    bad: AtomicBool,  // dropped: its connections moved to the other sources
+}
+
+/// A mirror is dropped after this many failed pieces in a row. The link itself never is.
+const MIRROR_FAILS: u32 = 3;
+/// Bytes compared between the link and each mirror before a mirror is trusted.
+const SAMPLE: i64 = 16 * 1024;
+
+struct Sources(Vec<Source>);
+
+impl Sources {
+    /// The source to use: `want`, or the next one still working.
+    fn pick(&self, want: usize) -> usize {
+        let n = self.0.len();
+        (0..n).map(|k| (want + k) % n).find(|&i| !self.0[i].bad.load(Ordering::Relaxed)).unwrap_or(0)
+    }
+    fn ok(&self, i: usize) {
+        self.0[i].fails.store(0, Ordering::Relaxed);
+    }
+    /// Count a failed piece; true when this mirror is now dropped.
+    fn failed(&self, i: usize) -> bool {
+        if i == 0 {
+            return false;
+        }
+        let f = self.0[i].fails.fetch_add(1, Ordering::Relaxed) + 1;
+        f >= MIRROR_FAILS && !self.0[i].bad.swap(true, Ordering::Relaxed)
+    }
+    fn working(&self) -> usize {
+        self.0.iter().filter(|s| !s.bad.load(Ordering::Relaxed)).count()
+    }
+}
+
+/// Only the browser's user agent and language go to a mirror: cookies, referrer and logins
+/// belong to the site of the link and are never sent to another site.
+fn mirror_headers(h: &HashMap<String, String>) -> HashMap<String, String> {
+    h.iter()
+        .filter(|(k, _)| matches!(k.to_ascii_lowercase().as_str(), "user-agent" | "accept-language"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+async fn sample(client: &Client, url: &str, ask: &Ask, at: i64) -> Result<Vec<u8>> {
+    let resp = ask.open(client, url).header(header::RANGE, format!("bytes={}-{}", at, at + SAMPLE - 1)).send().await?;
+    if resp.status() != StatusCode::PARTIAL_CONTENT {
+        bail!("it does not send parts of the file");
+    }
+    let b = resp.bytes().await?;
+    if b.len() as i64 != SAMPLE {
+        bail!("it sent a short part");
+    }
+    Ok(b.to_vec())
+}
+
+/// Same size and the same bytes in the middle of the file as the link itself, or not used.
+async fn check_mirror(url: &str, headers: &HashMap<String, String>, size: i64, at: i64, want: &[u8]) -> Result<Source> {
+    let client = make_client(headers)?;
+    let p = probe(&client, url, &Ask::default(), &CancellationToken::new()).await?;
+    if !p.resumable {
+        bail!("it does not send parts of the file");
+    }
+    if p.size != Some(size) {
+        bail!("its file is a different size");
+    }
+    if sample(&client, &p.final_url, &Ask::default(), at).await? != want {
+        bail!("its file is different");
+    }
+    Ok(Source { url: p.final_url, ask: Ask::default(), headers: headers.clone(), fails: AtomicU32::new(0), bad: AtomicBool::new(false) })
+}
+
+/// The link plus every mirror that holds the same file. Mirrors that fail the check are left out
+/// and named in the second value.
+async fn gather_sources(
+    main: Source, mirrors: &[String], size: Option<i64>, resumable: bool, job: &Job,
+) -> (Sources, Vec<String>) {
+    let mut skipped = Vec::new();
+    let size = match size {
+        Some(s) if resumable && s >= 2 * MIN_SPLIT && main.ask.method.is_none() && !mirrors.is_empty() => s,
+        _ => {
+            if !mirrors.is_empty() {
+                skipped.push("the server of the link does not send parts of the file, so mirrors can't help".into());
+            }
+            return (Sources(vec![main]), skipped);
+        }
+    };
+    let at = (size / 2 - SAMPLE / 2).max(0);
+    let check = async {
+        let client = make_client(&main.headers)?;
+        let want = sample(&client, &main.url, &main.ask, at).await?;
+        let mh = mirror_headers(&main.headers);
+        let tries = mirrors.iter().map(|m| {
+            let (mh, want) = (&mh, &want);
+            async move { tokio::time::timeout(Duration::from_secs(20), check_mirror(m, mh, size, at, want)).await }
+        });
+        Ok::<_, anyhow::Error>(futures_util::future::join_all(tries).await)
+    };
+    let results = tokio::select! {
+        r = check => r,
+        _ = job.cancel.cancelled() => return (Sources(vec![main]), skipped),
+    };
+    let mut list = vec![main];
+    match results {
+        Err(e) => skipped.push(format!("could not read the link to compare: {e:#}")),
+        Ok(rs) => {
+            for (m, r) in mirrors.iter().zip(rs) {
+                match r {
+                    Ok(Ok(src)) => list.push(src),
+                    Ok(Err(e)) => skipped.push(format!("{}: {e:#}", host_of(m))),
+                    Err(_) => skipped.push(format!("{}: no answer in 20 seconds", host_of(m))),
+                }
+            }
+        }
+    }
+    (Sources(list), skipped)
+}
+
+async fn worker(sh: Arc<Shared>, sources: Arc<Sources>, first: usize, resumable: bool, job: Arc<Job>) -> Result<()> {
+    let mut src = sources.pick(first);
+    let mut client = make_client(&sources.0[src].headers)?; // one client each, so each worker has its own connection
     loop {
         if job.cancel.is_cancelled() {
             return Ok(());
@@ -787,12 +910,28 @@ async fn worker(sh: Arc<Shared>, client: Client, url: String, ask: Ask, resumabl
         let Some(i) = sh.claim(resumable) else { return Ok(()) };
         let mut tries = 0u32;
         let res = loop {
-            match fetch_piece(i, &sh, &client, &url, &ask, resumable, &job).await {
-                Ok(()) => break Ok(()),
+            // a mirror dropped by another worker: move to a source still working
+            if sources.0[src].bad.load(Ordering::Relaxed) {
+                src = sources.pick(src + 1);
+                client = make_client(&sources.0[src].headers)?;
+            }
+            let s = &sources.0[src];
+            match fetch_piece(i, &sh, &client, &s.url, &s.ask, resumable, &job).await {
+                Ok(()) => {
+                    sources.ok(src);
+                    break Ok(());
+                }
                 Err(_) if job.cancel.is_cancelled() => break Ok(()),
                 Err(e) => {
+                    if !resumable {
+                        break Err(e);
+                    }
+                    if sources.failed(src) {
+                        tries = 0; // this mirror is dropped: go on at once from another source
+                        continue;
+                    }
                     tries += 1;
-                    if tries >= 6 || !resumable {
+                    if tries >= 6 {
                         break Err(e);
                     }
                     let wait = Duration::from_secs(1 << tries.min(4));
@@ -882,14 +1021,31 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
         file,
     });
 
+    // A form POST that redirected to the file is a plain GET of that address from here on.
+    let piece_ask = if url == d.url { ask.clone() } else { Ask::default() };
+    let main = Source { url: url.clone(), ask: piece_ask, headers: headers.clone(), fails: AtomicU32::new(0), bad: AtomicBool::new(false) };
+    let mirrors: Vec<String> = headers.get(":mirrors").map(|m| m.lines().map(str::to_string).collect()).unwrap_or_default();
+    let (sources, skipped) = if mirrors.is_empty() {
+        (Sources(vec![main]), Vec::new())
+    } else {
+        let done = sh.done_bytes();
+        eng.emit_progress(&ProgressEvent { id, downloaded: done, size, speed: 0.0, eta: None, pieces: vec![], phase: "Checking mirrors".into() });
+        gather_sources(main, &mirrors, size, resumable, job).await
+    };
+    for s in &skipped {
+        eprintln!("download {id}: mirror not used: {s}");
+    }
+    let sources = Arc::new(sources);
+
     // progress ticker
     let tick_stop = CancellationToken::new();
     let ticker = {
-        let (eng, sh, stop, id) = (eng.clone(), sh.clone(), tick_stop.clone(), id);
+        let (eng, sh, stop, id, sources_for_tick) = (eng.clone(), sh.clone(), tick_stop.clone(), id, sources.clone());
         tauri::async_runtime::spawn(async move {
             let mut last = (Instant::now(), sh.done_bytes());
             let mut speed = 0.0f64;
             let mut since_save = 0u32;
+            let total = sources_for_tick.0.len();
             loop {
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_millis(500)) => {},
@@ -907,9 +1063,11 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
                     pairs.into_iter().unzip()
                 };
                 let eta = size.filter(|_| speed > 1.0).map(|s| (s - now_done).max(0) as f64 / speed);
+                let n = sources_for_tick.working();
+                let phase = if total > 1 { format!("Receiving data from {n} of {total} sources") } else { "Receiving data".into() };
                 eng.emit_progress(&ProgressEvent {
                     id, downloaded: now_done, size, speed, eta,
-                    pieces: pieces_of(&segs, size, &busy), phase: "Receiving data".into(),
+                    pieces: pieces_of(&segs, size, &busy), phase,
                 });
                 since_save += 1;
                 if since_save >= 4 {
@@ -921,15 +1079,13 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
         })
     };
 
-    let conns = if resumable { d.connections.max(1) as usize } else { 1 };
-    // A form POST that redirected to the file is a plain GET of that address from here on.
-    let piece_ask = if url == d.url { ask.clone() } else { Ask::default() };
+    // at least one connection to every source, spread round the sources in turn
+    let conns = if resumable { (d.connections.max(1) as usize).max(sources.0.len()) } else { 1 };
     let mut last_err: Option<anyhow::Error> = None;
     for _round in 0..3 {
         let mut handles = Vec::new();
-        for _ in 0..conns {
-            let client = make_client(&headers)?; // one client each, so each piece gets its own connection
-            handles.push(tauri::async_runtime::spawn(worker(sh.clone(), client, url.clone(), piece_ask.clone(), resumable, job.clone())));
+        for k in 0..conns {
+            handles.push(tauri::async_runtime::spawn(worker(sh.clone(), sources.clone(), k, resumable, job.clone())));
         }
         for h in handles {
             match h.await {
