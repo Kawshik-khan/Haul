@@ -1,0 +1,15 @@
+# dependencies and build output
+node_modules/
+haul-app/src-tauri/target/
+haul-app/src-tauri/gen/
+*.zip
+
+# editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# unzipped copies of the extension
+haul-app/haul-extension-*/

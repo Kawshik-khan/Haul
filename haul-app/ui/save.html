@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Download File Info</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  html, body { background: #F3F4F6; height: auto; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1F2229; } }
+  body { overflow: hidden; }
+  .win { padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .grid { display: grid; grid-template-columns: 78px minmax(0, 1fr) 96px; gap: 8px 10px; align-items: center; }
+  .grid > .lab { font-size: 13px; font-weight: 700; color: var(--muted); text-align: right; }
+  .grid input, .grid select { height: 34px; border-radius: 10px; border: 1px solid var(--card-edge); background: var(--tint-strong); padding: 0 10px; font-size: 13px; color: var(--ink); outline: none; min-width: 0; width: 100%; box-sizing: border-box; }
+  .grid input:focus, .grid select:focus { border-color: var(--accent); }
+  .grid input[readonly] { color: var(--muted); }
+  .pair { display: flex; gap: 6px; min-width: 0; }
+  .pair .btn { height: 34px; padding: 0 12px; }
+  .fside { grid-row: span 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+  .fside .tile { width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: #fff; font-size: 12px; }
+  .fside b { font-size: 14px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .quality { font-size: 13px; font-weight: 700; }
+  .foot { display: flex; gap: 10px; justify-content: flex-end; padding-top: 4px; }
+  .foot .btn { height: 38px; min-width: 132px; }
+  .foot .left { margin-right: auto; }
+  /* progress view */
+  .ptitle { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plink { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card2 { background: var(--card); border: 1px solid var(--card-edge); border-radius: 16px; padding: 12px 14px; }
+  .kv { grid-template-columns: 80px minmax(0,1fr) 72px minmax(0,1fr); }
+  .rideline { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+  .details { max-height: 150px; overflow: auto; }
+  .details table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .details th, .details td { padding: 4px 6px; text-align: left; }
+  .details th { color: var(--muted); font-weight: 700; }
+  .mini { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .mini i { display: block; height: 100%; background: var(--accent); }
+  .ok { color: var(--ok, #157A3C); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<!-- save view -->
+<form class="win" id="saveView" hidden autocomplete="off">
+  <div class="grid">
+    <label class="lab" for="url">URL</label>
+    <input id="url" readonly spellcheck="false" style="grid-column: span 2">
+
+    <label class="lab" for="cat">Category</label>
+    <select id="cat"></select>
+    <div class="fside" aria-live="polite"><span class="tile" id="tile">FILE</span><b id="size">…</b></div>
+
+    <label class="lab" for="dir">Save as</label>
+    <div class="pair"><input id="dir" spellcheck="false" aria-label="Folder"><button type="button" class="btn" id="browse" title="Choose a folder" aria-label="Choose a folder">…</button></div>
+
+    <label class="lab" for="name">File name</label>
+    <input id="name" spellcheck="false">
+
+    <span></span>
+    <label class="check" style="grid-column: span 2"><input type="checkbox" id="remember"><span id="rememberTxt">Remember this folder for this category</span></label>
+
+    <span class="lab" id="qualityLab" hidden>Quality</span>
+    <span class="quality" id="quality" hidden style="grid-column: span 2"></span>
+  </div>
+  <div class="warn" id="warn" role="alert" hidden></div>
+  <div class="foot">
+    <button type="button" class="btn" id="later">Download later</button>
+    <button type="submit" class="btn primary" id="start">Start download</button>
+    <button type="button" class="btn" id="cancel">Cancel</button>
+  </div>
+</form>
+
+<!-- progress view -->
+<div class="win" id="progView" hidden>
+  <div class="ptitle" id="pTitle"></div>
+  <div class="plink" id="pLink"></div>
+  <div class="card2">
+    <div class="kv" id="pKv"></div>
+    <div id="pBar"></div>
+    <div class="rideline" id="pLine" aria-live="polite"></div>
+  </div>
+  <div class="card2 details" id="pDetails" hidden></div>
+  <div class="foot" id="pFoot"></div>
+</div>
+
+<script src="ride.js"></script>
+<script src="save.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main class="wrap">
+
+  <!-- site pill -->
+  <header class="head">
+    <button class="logo" id="openHaul" title="Open Haul" aria-label="Open Haul">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+    </button>
+    <div class="pill glass">
+      <h1 id="site">Haul</h1>
+      <span id="siteSub" class="muted">Looking at this tab…</span>
+    </div>
+  </header>
+
+  <!-- pairing -->
+  <section class="card glass stack" id="pairCard" hidden>
+    <h2>Pair with the Haul app</h2>
+    <span class="muted">In Haul, open Settings and copy the pairing code under Browser. Only this browser will be able to send links to Haul.</span>
+    <label class="muted small" for="token">Pairing code</label>
+    <input id="token" placeholder="Paste the code" spellcheck="false" autocomplete="off">
+    <button class="btn primary" id="pair">Pair</button>
+    <span id="pairMsg" class="small" role="status"></span>
+  </section>
+
+  <!-- Haul not running -->
+  <section class="card glass stack" id="offCard" hidden>
+    <h2 id="offTitle">Haul is not running</h2>
+    <span class="muted" id="offText">Start Haul to send downloads to it. Until then, your browser downloads files as usual.</span>
+    <button class="btn" id="retry">Try again</button>
+  </section>
+
+  <!-- video on this tab -->
+  <section class="card glass stack" id="videoCard" hidden>
+    <div class="vid">
+      <div class="thumb" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#fff"/></svg></div>
+      <div class="vidtext">
+        <span id="vidTitle" class="strong clamp2"></span>
+        <span id="vidSub" class="muted small"></span>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary grow" id="grabVideo">Download video</button>
+      <button class="btn" id="grabSound">Sound only</button>
+    </div>
+  </section>
+
+  <!-- files on this tab -->
+  <section class="card glass files" id="filesCard" aria-labelledby="filesTitle" hidden>
+    <div class="fhead">
+      <h2 id="filesTitle">Files on this tab</h2>
+      <button class="link" id="showAll" hidden>Show all</button>
+    </div>
+    <div id="files"></div>
+  </section>
+
+  <!-- now downloading -->
+  <section class="now" id="nowCard" hidden>
+    <button class="nowtop" id="nowOpen" title="Open Haul">
+      <span class="grow" id="nowCount"></span>
+      <span class="strong" id="nowSpeed"></span>
+    </button>
+    <div id="nowBar"></div>
+    <span class="nowline" id="nowLine"></span>
+    <div id="nowMore"></div>
+  </section>
+
+  <!-- switches -->
+  <section class="card glass toggles" id="toggles" hidden>
+    <button class="toggle" role="switch" id="siteCatch" aria-checked="true">
+      <span class="grow">Catch downloads on <b id="siteName">this site</b></span><span class="sw" aria-hidden="true"></span>
+    </button>
+    <button class="toggle" role="switch" id="allCatch" aria-checked="true">
+      <span class="grow">Catch all browser downloads</span><span class="sw" aria-hidden="true"></span>
+    </button>
+    <button class="toggle" role="switch" id="videoBtn" aria-checked="true">
+      <span class="grow">Show the download button on videos</span><span class="sw" aria-hidden="true"></span>
+    </button>
+    <button class="toggle" id="sendPage">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+      <span class="grow">Send this page's link to Haul</span>
+    </button>
+  </section>
+
+  <footer class="foot" id="foot" hidden>
+    <span class="muted small" id="footText"></span>
+    <button class="link small" id="unpair">Unpair</button>
+  </footer>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="ride.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul video quality picker, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#B5CBFF}
+button,input{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #1C2029">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 4%; top: 6%; width: 48%; height: 58%; border-radius: 14px; background: #141821; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+    <div style="width: 66%; height: 10px; border-radius: 5px; background: #BB9AF7"></div>
+    <div style="width: 44%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 70%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -6%; top: 26%; width: 54%; height: 66%; border-radius: 14px; background: #2B303A; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #3A404B"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #B88A2C"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 12%; bottom: -8%; width: 30%; height: 34%; border-radius: 14px; background: #A63A44"></div>
+</div>
+<div style="width: 520px; min-height: 960px; box-sizing: border-box; padding: 16px; position: relative; background: rgba(28,31,38,0.6); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); font-family: Manrope, 'Segoe UI', sans-serif; color: #F2F3F5; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 12px">
+
+  <!-- Video card -->
+  <div style="background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); border-radius: 32px; padding: 14px; display: flex; flex-direction: column; gap: 14px; color: #FFFFFF">
+    <div style="height: 200px; border-radius: 22px; background: #2A2D34; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center">
+      <svg width="488" height="200" viewBox="0 0 488 200" style="position: absolute; inset: 0" aria-hidden="true"><path d="M0 150C80 120 140 170 230 130S390 70 488 100V200H0Z" fill="#33373F"></path><path d="M0 175C110 150 200 190 300 160S430 130 488 140V200H0Z" fill="#3D424B"></path><circle cx="400" cy="52" r="22" fill="#1F5EFF" opacity="0.85"></circle></svg>
+      <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; position: relative">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="#F2F3F5"></path></svg>
+      </div>
+      <span style="position: absolute; right: 12px; bottom: 12px; height: 26px; padding: 0 10px; border-radius: 13px; background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); font-size: 12px; font-weight: 700; display: flex; align-items: center">1:14:52</span>
+    </div>
+    <div style="padding: 0 8px 4px; display: flex; flex-direction: column; gap: 2px">
+      <h1 style="margin: 0; font-size: 18px; font-weight: 800; line-height: 24px">Lecture 12, Distributed systems: Consensus in practice</h1>
+      <span style="font-size: 12px; color: #B8BCC3">Video page, part of a playlist of 14</span>
+    </div>
+  </div>
+
+  <!-- Quality -->
+  <section aria-label="Quality" style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 32px; padding: 18px 10px 10px; display: flex; flex-direction: column; gap: 6px">
+    <h2 style="margin: 0 12px 4px; font-size: 16px; font-weight: 700">Choose quality</h2>
+    <div role="radiogroup" aria-label="Quality" style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{opts}}" as="o" hint-placeholder-count="5">
+        <button role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="min-height: 56px; border: 0; border-radius: 22px; padding: 8px 16px; background: {{o.bg}}; color: {{o.fg}}; display: flex; align-items: center; gap: 14px; cursor: pointer; text-align: left">
+          <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{o.ring}}; box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{o.dot}}"></span></span>
+          <span style="flex: 1; display: flex; flex-direction: column">
+            <span style="font-size: 15px; font-weight: 800">{{o.label}}</span>
+            <span style="font-size: 12px; opacity: 0.75">{{o.detail}}</span>
+          </span>
+          <span style="font-size: 13px; font-weight: 700">{{o.size}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </section>
+
+  <!-- Extras -->
+  <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 8px; display: flex; flex-direction: column; gap: 2px">
+    <sc-for list="{{extras}}" as="x" hint-placeholder-count="2">
+      <button role="switch" aria-checked="{{x.on}}" onClick="{{x.toggle}}" style="min-height: 56px; border: 0; border-radius: 20px; background: transparent; padding: 6px 12px 6px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; color: #F2F3F5">
+        <span style="flex: 1; display: flex; flex-direction: column">
+          <span style="font-size: 14px; font-weight: 700">{{x.label}}</span>
+          <span style="font-size: 12px; color: #B4B9C2">{{x.detail}}</span>
+        </span>
+        <span style="width: 44px; height: 26px; border-radius: 13px; background: {{x.track}}; display: flex; align-items: center; padding: 3px; box-sizing: border-box; justify-content: {{x.align}}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF"></span></span>
+      </button>
+    </sc-for>
+  </div>
+
+  <a href="ProgressDark.dc.html" style="height: 56px; border-radius: 28px; background: #1F5EFF; color: #FFFFFF; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center; text-decoration: none">{{cta}}</a>
+  <p style="margin: 0 12px; font-size: 12px; font-weight: 600; color: #F2F3F5; line-height: 18px">Video and sound arrive as separate streams and are joined into one file when both finish. Videos protected against copying can't be saved.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":520,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { q: '1080', subs: true, list: false }; }
+  renderVals() {
+    const opts = [
+      ['2160','4K, 2160p','VP9, 60 fps','4.8 GB',4.8],
+      ['1440','1440p','VP9, 60 fps','2.6 GB',2.6],
+      ['1080','1080p','H.264, plays everywhere','1.2 GB',1.2],
+      ['720','720p','H.264, smaller file','640 MB',0.64],
+      ['audio','Sound only','M4A, 128 kbps','68 MB',0.068]
+    ].map(([id, label, detail, size]) => {
+      const on = this.state.q === id;
+      return { label, detail, size, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'transparent', fg: on ? '#15171C' : '#F2F3F5', ring: on ? '#1F5EFF' : '#9AA0A8', dot: on ? '#1F5EFF' : 'transparent', pick: () => this.setState({ q: id }) };
+    });
+    const sw = (key, label, detail) => {
+      const on = this.state[key];
+      return { label, detail, on: on ? 'true' : 'false', track: on ? '#1F5EFF' : '#4A4F59', align: on ? 'flex-end' : 'flex-start', toggle: () => this.setState({ [key]: !on }) };
+    };
+    const extras = [sw('subs', 'Subtitles', 'English, saved next to the video'), sw('list', 'Whole playlist', 'All 14 lectures at this quality')];
+    const pick = opts.find(o => o.on === 'true');
+    const n = this.state.list ? 14 : 1;
+    const cta = n > 1 ? 'Download 14 videos, ' + pick.label : 'Download ' + pick.label + ', ' + pick.size;
+    return { opts, extras, cta };
+  }
+}
+</script>
+</body>
+</html>

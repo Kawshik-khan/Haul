@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul browser popup, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#B5CBFF}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+@keyframes hlScroll{from{background-position-x:0}to{background-position-x:-120px}}
+@keyframes hlRide{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-3deg)}75%{transform:translateY(1px) rotate(2deg)}}
+.hl-scroll{animation:hlScroll linear infinite}
+.hl-ride{animation:hlRide ease-in-out infinite;transform-origin:50% 80%}
+@media (prefers-reduced-motion:reduce){.hl-scroll,.hl-ride{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #1C2029">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 4%; top: 6%; width: 48%; height: 58%; border-radius: 14px; background: #141821; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+    <div style="width: 66%; height: 10px; border-radius: 5px; background: #BB9AF7"></div>
+    <div style="width: 44%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 70%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -6%; top: 26%; width: 54%; height: 66%; border-radius: 14px; background: #2B303A; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #3A404B"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #B88A2C"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 12%; bottom: -8%; width: 30%; height: 34%; border-radius: 14px; background: #A63A44"></div>
+</div>
+<div style="width: 380px; min-height: 700px; box-sizing: border-box; padding: 14px; position: relative; background: rgba(28,31,38,0.6); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); font-family: Manrope, 'Segoe UI', sans-serif; color: #F2F3F5; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 10px">
+
+  <!-- Site pill -->
+  <div style="display: flex; align-items: center; gap: 8px">
+    <div style="width: 56px; height: 56px; border-radius: 50%; background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 10.5l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+    </div>
+    <div style="flex: 1; height: 56px; border-radius: 28px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); display: flex; flex-direction: column; justify-content: center; padding: 0 20px">
+      <h1 style="margin: 0; font-size: 15px; font-weight: 800">cs.example.edu</h1>
+      <span style="font-size: 12px; color: #B4B9C2">1 video and 3 files on this tab</span>
+    </div>
+  </div>
+
+  <!-- Video -->
+  <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; gap: 12px; align-items: center">
+      <div style="width: 88px; height: 56px; border-radius: 14px; background: #2A2D34; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="#FFFFFF"></path></svg>
+      </div>
+      <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+        <span style="font-size: 14px; font-weight: 700; line-height: 19px">Lecture 12, Consensus in practice</span>
+        <span style="font-size: 12px; color: #B4B9C2">1:14:52, up to 4K</span>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <a href="VideoGrabDark.dc.html" style="flex: 1; height: 44px; border-radius: 22px; background: #1F5EFF; color: #FFFFFF; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; text-decoration: none">Download video</a>
+      <a href="ProgressDark.dc.html" style="height: 44px; padding: 0 16px; border-radius: 22px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 13px; font-weight: 700; display: flex; align-items: center; text-decoration: none">Sound only</a>
+    </div>
+  </div>
+
+  <!-- Files -->
+  <section aria-label="Files on this tab" style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 14px 8px 8px; display: flex; flex-direction: column; gap: 2px">
+    <div style="display: flex; align-items: center; padding: 0 12px 6px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 700; flex: 1">Files on this tab</h2>
+      <a href="AddLinkDark.dc.html" style="font-size: 12px; font-weight: 700">Pick several</a>
+    </div>
+    <sc-for list="{{files}}" as="f" hint-placeholder-count="3">
+      <div style="min-height: 48px; border-radius: 18px; padding: 4px 6px 4px 12px; display: flex; align-items: center; gap: 10px">
+        <span style="width: 36px; height: 26px; border-radius: 9px; background: {{f.tile}}; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{f.ext}}</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+          <span style="font-size: 11px; color: #B4B9C2">{{f.size}}</span>
+        </span>
+        <a href="ProgressDark.dc.html" aria-label="{{f.aria}}" style="width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F2F3F5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v11"></path><path d="M7 11l5 5 5-5"></path></svg>
+        </a>
+      </div>
+    </sc-for>
+  </section>
+
+  <!-- Now downloading -->
+  <a href="MainDark.dc.html" style="background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); border-radius: 28px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #FFFFFF">
+    <div style="display: flex; align-items: baseline">
+      <span style="flex: 1; font-size: 13px; font-weight: 700">3 downloading</span>
+      <span style="font-size: 13px; font-weight: 800">38.4 MB/s</span>
+    </div>
+    <div role="progressbar" aria-label="ubuntu-24.04.2 downloaded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" style="position: relative; height: 14px; margin-top: 10px; border-radius: 7px; background: rgba(255,255,255,0.14)">
+      <div style="position: absolute; inset: 0; border-radius: 7px; overflow: hidden">
+        <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 64%; border-radius: 7px; overflow: hidden; background: linear-gradient(180deg, #BFE3FF 0%, #BFE3FF 30%, #4E9BE6 30%, #2F72C9 100%)">
+          <div class="hl-scroll" style="position: absolute; inset: 0; background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2760%27 height=%278%27%3E%3Cpath d=%27M0 4 Q15 0 30 4 T60 4 V8 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.4%27/%3E%3C/svg%3E'); background-repeat: repeat-x; background-size: 60px 8px; background-position: 0 3px; animation-duration: 1.20s"></div>
+        </div>
+      </div>
+      <div style="position: absolute; left: calc(64% - 22px); bottom: 0; width: 26px; height: 26px; display: flex; align-items: flex-end; justify-content: center; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5))">
+        <span class="hl-ride" style="display: block; animation-duration: 0.23s"><span aria-hidden="true" style="display: block; font-size: 20px; line-height: 1; transform: scaleX(-1)">⛵</span></span>
+      </div>
+    </div>
+    <span style="font-size: 12px; color: #B8BCC3">ubuntu-24.04.2 is 64% done, sailing at 21.7 MB/s</span>
+  </a>
+
+  <!-- Site toggle + phone -->
+  <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 6px; display: flex; flex-direction: column">
+    <button role="switch" aria-checked="{{catchOn}}" onClick="{{toggleCatch}}" style="min-height: 52px; border: 0; border-radius: 22px; background: transparent; padding: 4px 10px 4px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; color: #F2F3F5">
+      <span style="flex: 1; font-size: 13px; font-weight: 700">Catch downloads on this site</span>
+      <span style="width: 44px; height: 26px; border-radius: 13px; background: {{track}}; display: flex; align-items: center; padding: 3px; box-sizing: border-box; justify-content: {{align}}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF"></span></span>
+    </button>
+    <button style="min-height: 52px; border: 0; border-radius: 22px; background: transparent; padding: 4px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; color: #F2F3F5">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2F3F5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5"></rect><path d="M11 17.5h2"></path></svg>
+      <span style="flex: 1; font-size: 13px; font-weight: 700">Send this page to my phone</span>
+    </button>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":700}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { catchOn: true }; }
+  renderVals() {
+    const files = [
+      ['PDF', 'Slides, lecture 12.pdf', '8.6 MB', 'rgba(130,150,255,0.25)'],
+      ['ZIP', 'Lab 6 starter code.zip', '2.1 MB', 'rgba(255,255,255,0.1)'],
+      ['PDF', 'Raft paper, extended version.pdf', '1.4 MB', 'rgba(130,150,255,0.25)']
+    ].map(([ext, name, size, tile]) => ({ ext, name, size, tile, aria: 'Download ' + name }));
+    const fills = [100,100,82,100,61,100,47,100,73,28,9,100];
+    const sizes = [5,4,6,4,7,3,5,6,4,5,7,3];
+    const strip = fills.map((f, i) => ({ size: sizes[i], fill: f + '%', color: f >= 100 ? '#FFFFFF' : '#7FA6FF' }));
+    const on = this.state.catchOn;
+    return { files, strip, catchOn: on ? 'true' : 'false', track: on ? '#1F5EFF' : '#4A4F59', align: on ? 'flex-end' : 'flex-start', toggleCatch: () => this.setState({ catchOn: !on }) };
+  }
+}
+</script>
+</body>
+</html>

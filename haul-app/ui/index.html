@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haul</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Categories">
+    <div class="brand"><span class="logo" aria-hidden="true">⛵</span><span>Haul</span></div>
+    <nav id="cats" class="cats"></nav>
+    <div class="side-foot">
+      <div class="total" aria-live="polite"><span class="muted">Speed now</span><strong id="totalSpeed">0 B/s</strong></div>
+      <button class="btn ghost wide" id="openSettings">Settings</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <form class="paste card" id="pasteForm" autocomplete="off">
+      <label class="sr" for="pasteInput">Link to download</label>
+      <input id="pasteInput" placeholder="Paste any link: web, magnet, GitHub, Hugging Face, Drive, video page…" spellcheck="false">
+      <button class="btn primary" type="submit">Add</button>
+    </form>
+
+    <div class="bar">
+      <div class="pills" id="filters" role="tablist" aria-label="Show"></div>
+      <div class="bar-actions">
+        <button class="btn ghost small" id="resumeAll">Resume all</button>
+        <button class="btn ghost small" id="pauseAll">Pause all</button>
+      </div>
+    </div>
+
+    <section class="list card" id="list" aria-label="Downloads"></section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- Save window (also opened by the browser extension) -->
+<div class="dialog" id="addDlg" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
+  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="addTitle">Save this download</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <div class="dlg-body">
+    <div class="card pad stack">
+      <label class="field"><span>Link</span><input id="addUrl" spellcheck="false"></label>
+      <div class="src" id="addSource"></div>
+      <div id="addChoices" class="choices" hidden></div>
+      <div id="addVideo" class="choices" hidden></div>
+      <div class="row2">
+        <label class="field grow"><span>Save as</span><input id="addName" spellcheck="false" placeholder="Name from the server"></label>
+      </div>
+      <div class="row2">
+        <label class="field grow"><span>Folder</span><input id="addDir" spellcheck="false" placeholder="Sorted into a folder by type"></label>
+        <button class="btn ghost" type="button" id="addBrowse">Browse</button>
+      </div>
+      <div class="row2">
+        <label class="field" style="width:150px"><span>Connections</span><input id="addConns" type="number" min="1" max="32"></label>
+        <label class="field grow"><span>Checksum, if you have one</span><input id="addSum" spellcheck="false" placeholder="sha256:… (found automatically when the site publishes one)"></label>
+      </div>
+      <div class="warn" id="addWarn" hidden></div>
+    </div>
+  </div>
+  <footer class="dlg-foot">
+    <button class="btn ghost" data-close>Cancel</button>
+    <span class="grow"></span>
+    <button class="btn ghost" id="addLater">Download later</button>
+    <button class="btn primary" id="addStart">Start download</button>
+  </footer>
+</div>
+
+<!-- Progress window -->
+<div class="dialog" id="progDlg" role="dialog" aria-modal="true" aria-labelledby="progTitle" hidden>
+  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="progTitle">Download</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <div class="dlg-body">
+    <div class="tabs" role="tablist" aria-label="Download window" id="progTabs"></div>
+    <div class="card pad" id="progPanel"></div>
+    <div id="progBar" class="prog-bar"></div>
+    <div id="progLine" class="ride-line"></div>
+    <div id="progDetails" class="card pad details" hidden></div>
+  </div>
+  <footer class="dlg-foot" id="progFoot"></footer>
+</div>
+
+<!-- Settings -->
+<div class="dialog wide" id="setDlg" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
+  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="setTitle">Settings</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <div class="dlg-body" id="setBody"></div>
+  <footer class="dlg-foot"><span class="grow"></span><button class="btn primary" data-close>Done</button></footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="ride.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

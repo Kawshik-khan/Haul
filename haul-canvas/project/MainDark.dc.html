@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul main window, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#B5CBFF}
+button,input{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+@keyframes hlScroll{from{background-position-x:0}to{background-position-x:-120px}}
+@keyframes hlRide{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-3deg)}75%{transform:translateY(1px) rotate(2deg)}}
+.hl-scroll{animation:hlScroll linear infinite}
+.hl-ride{animation:hlRide ease-in-out infinite;transform-origin:50% 80%}
+.hl-still .hl-scroll,.hl-still .hl-ride{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.hl-scroll,.hl-ride{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #1C2029">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 4%; top: 6%; width: 48%; height: 58%; border-radius: 14px; background: #141821; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+    <div style="width: 66%; height: 10px; border-radius: 5px; background: #BB9AF7"></div>
+    <div style="width: 44%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 70%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -6%; top: 26%; width: 54%; height: 66%; border-radius: 14px; background: #2B303A; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #3A404B"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #B88A2C"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 12%; bottom: -8%; width: 30%; height: 34%; border-radius: 14px; background: #A63A44"></div>
+</div>
+<div style="min-height: 820px; box-sizing: border-box; padding: 16px; position: relative; background: rgba(28,31,38,0.6); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); font-family: Manrope, 'Segoe UI', sans-serif; color: #F2F3F5; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+  <!-- Sidebar -->
+  <nav aria-label="Categories" style="flex: 1 1 232px; max-width: 280px; display: flex; flex-direction: column; gap: 12px">
+    <div aria-hidden="true" style="display: flex; gap: 8px; padding: 6px 10px 0"><span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span></div>
+    <div style="display: flex; align-items: center; gap: 12px; padding: 8px 8px 4px">
+      <div style="width: 44px; height: 44px; border-radius: 50%; background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 10.5l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+      </div>
+      <span style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px">Haul</span>
+    </div>
+
+    <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 8px; display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{cats}}" as="c" hint-placeholder-count="6">
+        <button onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="height: 44px; border: 0; border-radius: 22px; background: {{c.bg}}; color: {{c.fg}}; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left">
+          <span style="flex: 1">{{c.label}}</span>
+          <span style="font-size: 12px; font-weight: 700; opacity: 0.7">{{c.count}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 14px; font-weight: 700">Disk D: Downloads</span>
+      <div style="height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden"><div style="width: 62%; height: 100%; background: #F2F3F5"></div></div>
+      <span style="font-size: 12px; color: #B4B9C2">312 GB free of 820 GB</span>
+    </div>
+
+    <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 28px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 14px; font-weight: 700">Night queue</span>
+      <span style="font-size: 12px; color: #B4B9C2">4 files start at 1:00 AM, when your network is quiet</span>
+      <a href="#" style="font-size: 12px; font-weight: 700; margin-top: 4px">Edit schedule</a>
+    </div>
+  </nav>
+
+  <!-- Content -->
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+
+    <!-- Paste bar -->
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <div style="flex: 1 1 320px; height: 64px; border-radius: 32px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); display: flex; align-items: center; gap: 12px; padding: 0 8px 0 24px; box-sizing: border-box">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B4B9C2" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"></path></svg>
+        <label for="paste" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Link to download</label>
+        <input id="paste" type="text" placeholder="Paste a link, magnet, video page or cloud share" style="flex: 1; min-width: 0; border: 0; outline-offset: 6px; font-size: 15px; color: #F2F3F5; background: transparent">
+        <a href="AddLinkDark.dc.html" style="height: 48px; padding: 0 22px; border-radius: 24px; background: #1F5EFF; color: #FFFFFF; font-size: 14px; font-weight: 800; display: flex; align-items: center; text-decoration: none">Find files</a>
+      </div>
+      <div style="height: 64px; border-radius: 32px; background: #0D0F13; border: 1px solid rgba(255,255,255,0.1); color: #FFFFFF; display: flex; align-items: center; gap: 14px; padding: 0 24px; box-sizing: border-box">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>
+        <div style="display: flex; flex-direction: column">
+          <span style="font-size: 18px; font-weight: 800">38.4 MB/s</span>
+          <span style="font-size: 12px; color: #B8BCC3">3 downloading, 22 connections</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters + queue controls -->
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+      <div role="group" aria-label="Filter" style="display: flex; flex-wrap: wrap; padding: 4px; border-radius: 24px; background: rgba(255,255,255,0.08)">
+        <sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+          <button onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: {{f.bg}}; color: {{f.fg}}; font-size: 13px; font-weight: 700; cursor: pointer">{{f.label}}</button>
+        </sc-for>
+      </div>
+      <span style="flex: 1"></span>
+      <button style="height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 13px; font-weight: 700; cursor: pointer">Pause all</button>
+      <button style="height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 13px; font-weight: 700; cursor: pointer">Speed limit: off</button>
+    </div>
+
+    <!-- List -->
+    <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 32px; padding: 8px; display: flex; flex-direction: column; gap: 4px; overflow-x: auto">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+        <button onClick="{{r.open}}" style="width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; min-width: 640px; border-radius: 24px; padding: 14px 16px; display: grid; grid-template-columns: 44px minmax(0, 1fr) 200px 96px 88px; gap: 16px; align-items: center; text-decoration: none; color: #F2F3F5; background: {{r.rowBg}}">
+          <div style="width: 44px; height: 44px; border-radius: 14px; background: {{r.tileBg}}; color: {{r.tileFg}}; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800">{{r.ext}}</div>
+          <div style="display: flex; flex-direction: column; min-width: 0">
+            <span style="font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+            <span style="font-size: 12px; color: #B4B9C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.src}}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div role="progressbar" aria-label="Downloaded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{r.done}}" class="{{r.still}}" style="position: relative; height: 16px; margin-top: 10px; border-radius: 8px; background: rgba(255,255,255,0.12)">
+              <div style="position: absolute; inset: 0; border-radius: 8px; overflow: hidden">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{r.pctW}}; min-width: 16px; border-radius: 8px; overflow: hidden; background: {{r.scene.sky}}; filter: {{r.tint}}">
+                  <div class="hl-scroll" style="position: absolute; inset: 0; background-image: {{r.scene.layer}}; background-repeat: repeat-x; background-size: {{r.scene.size}}; background-position: {{r.scene.pos}}; animation-duration: {{r.sceneDur}}"></div>
+                </div>
+              </div>
+              <div style="position: absolute; left: max(-4px, calc({{r.pctW}} - 22px)); bottom: 1px; width: 26px; height: 26px; display: flex; align-items: flex-end; justify-content: center; filter: {{r.avatarFx}}">
+                <span class="hl-ride" style="display: block; animation-duration: {{r.bobDur}}"><span aria-hidden="true" style="display: block; font-size: 20px; line-height: 1; transform: {{r.turn}}">{{r.icon}}</span></span>
+              </div>
+            </div>
+            <span style="font-size: 12px; color: #B4B9C2">{{r.progress}}</span>
+          </div>
+          <span style="font-size: 13px; font-weight: 700; text-align: right">{{r.speed}}</span>
+          <span style="font-size: 12px; font-weight: 600; color: {{r.stateFg}}; text-align: right">{{r.state}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </main>
+
+  <!-- Progress window for the clicked download -->
+  <sc-if value="{{isOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 5; background: rgba(10,15,30,0.28); display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 16px; box-sizing: border-box">
+      <dc-import name="ProgressDark" bare="{{ true }}" start-step="run" file-name="{{sel.name}}" file-ext="{{sel.ext}}" total-mb="{{sel.total}}" start-mb="{{sel.start}}" link="{{sel.link}}" torrent="{{sel.torrent}}" ride="{{sel.ride}}" on-close="{{closeRow}}" hint-size="600px,560px"></dc-import>
+    </div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"ride":{"editor":"enum","label":"Rider","options":["mixed","boat","ship","horse","car","bus","truck","rocket","plane"],"default":"boat"},"accent":{"editor":"color","default":"#1F5EFF","options":["#1F5EFF","#6A4DFF","#0096C7"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { cat: 'all', filter: 'all', openRow: -1 }; }
+  strip(seed, done, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const size = 2 + ((seed * (i + 3)) % 5);
+      const f = done >= 100 ? 100 : Math.max(0, Math.min(100, done + ((seed * (i + 7)) % 40) - 20));
+      out.push({ size, fill: f + '%', color: f >= 100 ? '#F2F3F5' : (this.props.accent ?? '#1F5EFF') });
+    }
+    return out;
+  }
+  renderVals() {
+    const acc = this.props.accent ?? '#1F5EFF';
+    const cats = [['all','All downloads','24'],['video','Video','7'],['soft','Programs','5'],['arch','Archives','4'],['music','Audio','3'],['docs','Documents','5'],['torrent','Torrents','2']].map(([id,label,count]) => {
+      const on = this.state.cat === id;
+      return { label, count, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'transparent', fg: on ? '#15171C' : '#F2F3F5', pick: () => this.setState({ cat: id }) };
+    });
+    const filters = [['all','All'],['dl','Downloading 3'],['q','Queued 4'],['done','Finished'],['fail','Needs attention 1']].map(([id,label]) => {
+      const on = this.state.filter === id;
+      return { label, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'transparent', fg: on ? '#15171C' : '#C4C8CF', pick: () => this.setState({ filter: id }) };
+    });
+    const data = [
+      { ext:'ISO', name:'ubuntu-24.04.2-desktop-amd64.iso', src:'releases.ubuntu.com, 5.9 GB, 16 connections', done:64, speed:'21.7 MB/s', state:'2 min left', live:true, href:'DetailDark.dc.html' },
+      { ext:'MP4', name:'Lecture 12, Distributed systems (1080p).mp4', src:'Video page, 1.2 GB, video and audio merged after', done:38, speed:'11.2 MB/s', state:'1 min left', live:true, href:'VideoGrabDark.dc.html' },
+      { ext:'MAG', name:'debian-12.8.0-amd64-DVD-1 (torrent)', src:'Magnet, 3.7 GB, 41 peers + 2 web mirrors', done:22, speed:'5.5 MB/s', state:'9 min left', live:true, href:'DetailDark.dc.html' },
+      { ext:'EXE', name:'blender-4.3.2-windows-x64.msi', src:'download.blender.org, 362 MB, checksum verified', done:100, speed:'', state:'Finished', href:'#' },
+      { ext:'ZIP', name:'design-assets-q4.zip', src:'Google Drive share, 2.4 GB, starts 1:00 AM', done:0, speed:'', state:'Queued', href:'#' },
+      { ext:'GGUF', name:'mistral-7b-instruct-q4_k_m.gguf', src:'huggingface.co, 4.4 GB, starts 1:00 AM', done:0, speed:'', state:'Queued', href:'#' },
+      { ext:'MP3', name:'Episode 214, The long tail of caching.mp3', src:'Podcast feed, 88 MB, link expired at 41%', done:41, speed:'', state:'Refresh link', fail:true, href:'#' }
+    ];
+    const meta = [[5900,'https://releases.ubuntu.com/24.04.2/ubuntu-24.04.2-desktop-amd64.iso'],[1200,'https://cs.example.edu/courses/distributed-systems/lectures/12'],[3700,'magnet:?xt=urn:btih:debian-12.8.0-amd64-DVD-1'],[362,'https://download.blender.org/release/Blender4.3/blender-4.3.2-windows-x64.msi'],[2400,'https://drive.google.com/file/d/design-assets-q4'],[4400,'https://huggingface.co/mistral-7b-instruct-q4_k_m.gguf'],[88,'https://feeds.example.fm/episodes/214.mp3']];
+    const RIDES = { boat: ['⛵', 'water', 'scaleX(-1)'], ship: ['🚢', 'water', 'scaleX(-1)'], horse: ['🐎', 'field', 'scaleX(-1)'], car: ['🚗', 'road', 'scaleX(-1)'], bus: ['🚌', 'road', 'scaleX(-1)'],
+      truck: ['🚚', 'road', 'scaleX(-1)'], rocket: ['🚀', 'space', 'rotate(45deg)'], plane: ['✈️', 'sky', 'rotate(45deg)'] };
+    const SCENES = {
+      water: { sky: 'linear-gradient(180deg, #BFE3FF 0%, #BFE3FF 30%, #4E9BE6 30%, #2F72C9 100%)', size: '60px 8px', pos: '0 3px',
+        layer: "url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2760%27 height=%278%27%3E%3Cpath d=%27M0 4 Q15 0 30 4 T60 4 V8 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.4%27/%3E%3C/svg%3E')" },
+      road: { sky: 'linear-gradient(180deg, #4A505C 0%, #2A2E36 100%)', size: '40px 2px', pos: '0 7px', layer: 'linear-gradient(90deg, #F2C14E 0 20px, transparent 20px)' },
+      field: { sky: 'linear-gradient(180deg, #CFEFFF 0%, #CFEFFF 38%, #7CC46A 38%, #5FA54F 100%)', size: '20px 6px', pos: '0 9px', layer: 'linear-gradient(90deg, transparent 0 13px, rgba(40,90,30,0.5) 13px 15px, transparent 15px)' },
+      sky: { sky: 'linear-gradient(180deg, #7DB8FF 0%, #D7ECFF 100%)', size: '120px 16px', pos: '0 0',
+        layer: 'radial-gradient(ellipse 10px 3px at 30px 5px, rgba(255,255,255,0.95) 98%, transparent), radial-gradient(ellipse 12px 3px at 90px 11px, rgba(255,255,255,0.85) 98%, transparent)' },
+      space: { sky: 'linear-gradient(180deg, #0D1330 0%, #27306B 100%)', size: '120px 16px', pos: '0 0',
+        layer: 'radial-gradient(circle 1.5px at 12px 4px, #FFFFFF 98%, transparent), radial-gradient(circle 1px at 70px 11px, #FFFFFF 98%, transparent), radial-gradient(circle 1px at 100px 6px, #FFFFFF 98%, transparent)' },
+    };
+    const MIX = ['ship', 'plane', 'bus', 'truck', 'car', 'rocket', 'horse'];
+    const rideProp = this.props.ride || 'boat';
+    const pickRide = (i) => rideProp !== 'mixed' ? rideProp : MIX[i % MIX.length];
+    const rows = data.map((d, i) => ({
+      ...d,
+      open: () => this.setState({ openRow: i }),
+      ...(() => { const id = pickRide(i), rd = RIDES[id] || RIDES.ship, v = parseFloat(d.speed) || 0;
+        return { ride: id, icon: rd[0], turn: rd[2], scene: SCENES[rd[1]], pctW: d.done + '%', still: d.live ? '' : 'hl-still',
+          sceneDur: v ? Math.max(0.6, Math.min(12, 26 / v)).toFixed(2) + 's' : '4s', bobDur: v ? Math.max(0.22, Math.min(1.4, 5 / v)).toFixed(2) + 's' : '1s',
+          tint: d.fail ? 'grayscale(1) opacity(0.6)' : d.live || d.done >= 100 ? 'none' : 'saturate(0.6)', avatarFx: d.fail ? 'grayscale(1)' : 'drop-shadow(0 1px 2px rgba(10,20,50,0.35))' }; })(),
+      progress: d.done >= 100 ? 'Done' : d.done === 0 ? 'Waiting' : d.done + '%',
+      rowBg: i === 0 ? 'rgba(255,255,255,0.1)' : 'transparent',
+      tileBg: d.live ? acc : d.fail ? 'rgba(31,94,255,0.3)' : 'rgba(255,255,255,0.1)',
+      tileFg: d.live ? '#FFFFFF' : '#F2F3F5',
+      stateFg: d.fail ? '#FF8A70' : '#B4B9C2'
+    }));
+    const o = this.state.openRow, sd = o >= 0 ? data[o] : data[0];
+    const sel = { name: sd.name, ext: sd.ext, total: meta[o >= 0 ? o : 0][0], start: Math.round(meta[o >= 0 ? o : 0][0] * sd.done / 100), link: meta[o >= 0 ? o : 0][1], torrent: sd.ext === 'MAG', ride: pickRide(o >= 0 ? o : 0) };
+    return { cats, filters, rows, isOpen: o >= 0, sel, closeRow: () => this.setState({ openRow: -1 }) };
+  }
+}
+</script>
+</body>
+</html>

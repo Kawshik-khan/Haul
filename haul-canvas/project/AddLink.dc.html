@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul add link</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1747D1}a:hover{color:#0F33A3}
+button,input{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #7D8898">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 4%; top: 6%; width: 48%; height: 58%; border-radius: 14px; background: #262B3A; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+    <div style="width: 66%; height: 10px; border-radius: 5px; background: #BB9AF7"></div>
+    <div style="width: 44%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 70%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -6%; top: 26%; width: 54%; height: 66%; border-radius: 14px; background: #F5F6F8; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #E3E5E9"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #F2C14E"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 12%; bottom: -8%; width: 30%; height: 34%; border-radius: 14px; background: #E8505B"></div>
+</div>
+<div style="width: 560px; min-height: 920px; box-sizing: border-box; padding: 16px; position: relative; background: rgba(213,217,223,0.55); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); font-family: Manrope, 'Segoe UI', sans-serif; color: #15171C; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 12px">
+
+  <h1 style="margin: 8px 8px 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px">Add a download</h1>
+
+  <div style="height: 64px; border-radius: 32px; background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); display: flex; align-items: center; gap: 12px; padding: 0 20px 0 24px; box-sizing: border-box">
+    <label for="link" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Link</label>
+    <input id="link" type="text" value="https://cs.example.edu/courses/distributed-systems/lectures" style="flex: 1; min-width: 0; border: 0; font-size: 14px; color: #15171C; background: transparent">
+    <span style="height: 28px; padding: 0 12px; border-radius: 14px; background: #15171C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; flex-shrink: 0">Web page</span>
+  </div>
+  <p style="margin: 0 12px; font-size: 12px; font-weight: 600; color: #15171C; line-height: 18px">Works with web links, magnet and torrent files, video pages, Google Drive, Dropbox and OneDrive shares, FTP, SFTP and S3 buckets.</p>
+
+  <section aria-label="Files found" style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 32px; padding: 18px 12px 12px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 0 10px">
+      <h2 style="margin: 0; font-size: 16px; font-weight: 700; flex: 1">Found 9 files on this page</h2>
+      <div role="group" aria-label="Show" style="display: flex; padding: 3px; border-radius: 20px; background: rgba(255,255,255,0.45)">
+        <sc-for list="{{kinds}}" as="k" hint-placeholder-count="3">
+          <button onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="height: 30px; padding: 0 12px; border: 0; border-radius: 16px; background: {{k.bg}}; color: {{k.fg}}; font-size: 12px; font-weight: 700; cursor: pointer">{{k.label}}</button>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{files}}" as="f" hint-placeholder-count="9">
+        <label style="min-height: 52px; border-radius: 20px; padding: 6px 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; background: {{f.rowBg}}">
+          <input type="checkbox" checked="{{f.on}}" onChange="{{f.toggle}}" style="width: 20px; height: 20px; accent-color: #15171C; margin: 0">
+          <span style="width: 40px; height: 28px; border-radius: 10px; background: {{f.tile}}; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{f.ext}}</span>
+          <span style="flex: 1; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+          <span style="font-size: 12px; color: #3D4148">{{f.size}}</span>
+        </label>
+      </sc-for>
+    </div>
+  </section>
+
+  <div style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 28px; padding: 12px 12px 12px 22px; display: flex; align-items: center; gap: 12px">
+    <div style="flex: 1; display: flex; flex-direction: column">
+      <span style="font-size: 12px; color: #3D4148">Save to</span>
+      <span style="font-size: 14px; font-weight: 700">D:\Downloads\Video\Distributed systems</span>
+    </div>
+    <button style="height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: rgba(255,255,255,0.45); color: #15171C; font-size: 12px; font-weight: 700; cursor: pointer">Change</button>
+  </div>
+
+  <div style="display: flex; gap: 8px">
+    <button style="flex: 1; height: 52px; border: 0; border-radius: 26px; background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); color: #15171C; font-size: 14px; font-weight: 700; cursor: pointer">Add to night queue</button>
+    <a href="Main.dc.html" style="flex: 1; height: 52px; border-radius: 26px; background: #1F5EFF; color: #FFFFFF; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; text-decoration: none">{{startLabel}}</a>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":560,"height":920}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { kind: 'all', off: { 7: true, 8: true } }; }
+  renderVals() {
+    const all = [
+      ['MP4','Lecture 01, What makes a system distributed.mp4','612 MB','v'],
+      ['MP4','Lecture 02, Clocks and ordering.mp4','704 MB','v'],
+      ['MP4','Lecture 03, Replication.mp4','688 MB','v'],
+      ['MP4','Lecture 04, Consensus and Raft.mp4','751 MB','v'],
+      ['MP4','Lecture 05, Transactions.mp4','639 MB','v'],
+      ['MP4','Lecture 06, Caching at scale.mp4','597 MB','v'],
+      ['PDF','Slides, lectures 1 to 6.pdf','48 MB','d'],
+      ['PDF','Reading list.pdf','1.2 MB','d'],
+      ['PDF','Syllabus 2026.pdf','0.4 MB','d']
+    ];
+    const kinds = [['all','All 9'],['v','Video 6'],['d','PDF 3']].map(([id, label]) => {
+      const on = this.state.kind === id;
+      return { label, on: on ? 'true' : 'false', bg: on ? '#15171C' : 'transparent', fg: on ? '#FFFFFF' : '#3D4148', pick: () => this.setState({ kind: id }) };
+    });
+    let count = 0, mb = 0;
+    const files = all.map((r, i) => ({ r, i })).filter(({ r }) => this.state.kind === 'all' || r[3] === this.state.kind).map(({ r, i }) => {
+      const on = !this.state.off[i];
+      return {
+        ext: r[0], name: r[1], size: r[2], on,
+        rowBg: on ? 'rgba(255,255,255,0.55)' : 'transparent',
+        tile: r[3] === 'v' ? '#DCE6FF' : '#E3E7FF',
+        toggle: () => this.setState({ off: { ...this.state.off, [i]: on } })
+      };
+    });
+    all.forEach((r, i) => { if (!this.state.off[i]) { count++; mb += parseFloat(r[2]); } });
+    const total = mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
+    return { kinds, files, startLabel: 'Start ' + count + ' files, ' + total };
+  }
+}
+</script>
+</body>
+</html>

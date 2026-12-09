@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul torrent detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1747D1}a:hover{color:#0F33A3}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #7D8898">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 4%; top: 6%; width: 48%; height: 58%; border-radius: 14px; background: #262B3A; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+    <div style="width: 66%; height: 10px; border-radius: 5px; background: #BB9AF7"></div>
+    <div style="width: 44%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 70%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -6%; top: 26%; width: 54%; height: 66%; border-radius: 14px; background: #F5F6F8; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #E3E5E9"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #F2C14E"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 12%; bottom: -8%; width: 30%; height: 34%; border-radius: 14px; background: #E8505B"></div>
+</div>
+<div style="width: 1080px; height: 760px; box-sizing: border-box; padding: 16px; position: relative; background: rgba(213,217,223,0.55); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); font-family: Manrope, 'Segoe UI', sans-serif; color: #15171C; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 12px">
+
+  <!-- Header -->
+  <div style="display: flex; align-items: center; gap: 8px">
+    <a href="Main.dc.html" aria-label="Back to downloads" style="width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#15171C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <div style="flex: 1; height: 64px; border-radius: 32px; background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); display: flex; align-items: center; gap: 14px; padding: 0 8px 0 24px; box-sizing: border-box; min-width: 0">
+      <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+        <h1 style="margin: 0; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">debian-12.8.0-amd64-DVD-1.iso</h1>
+        <span style="font-size: 12px; color: #3D4148">Torrent from a magnet link, saving to D:\Downloads\Programs</span>
+      </div>
+      <button onClick="{{toggle}}" style="height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: {{btnBg}}; color: {{btnFg}}; font-size: 14px; font-weight: 800; cursor: pointer">{{btnLabel}}</button>
+    </div>
+  </div>
+
+  <!-- Piece map -->
+  <section aria-label="File pieces" style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 32px; padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; flex: 1">
+        <span style="font-size: 64px; font-weight: 800; line-height: 64px; letter-spacing: -2px">{{pct}}</span>
+        <span style="font-size: 13px; color: #3D4148; margin-top: 6px">0.93 of 3.7 GB, pieces arriving from 41 peers and 2 web mirrors at once</span>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: flex-end">
+        <span style="font-size: 28px; font-weight: 800">{{speed}}</span>
+        <span style="font-size: 13px; color: #3D4148">{{eta}}</span>
+      </div>
+    </div>
+    <div style="display: flex; gap: 3px; height: 72px">
+      <sc-for list="{{pieces}}" as="p" hint-placeholder-count="16">
+        <div style="flex: {{p.size}} 1 0; border-radius: 10px; background: rgba(21,23,28,0.12); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end">
+          <div style="height: {{p.fill}}; background: {{p.color}}"></div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; font-size: 12px; color: #3D4148; font-weight: 600">
+      <span style="display: flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 4px; background: #15171C"></span>Piece finished</span>
+      <span style="display: flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 4px; background: #1F5EFF"></span>Downloading now</span>
+      <span style="display: flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 4px; background: rgba(21,23,28,0.12)"></span>Not started</span>
+      <span style="flex: 1"></span>
+      <span style="color: #3D4148; font-weight: 500">Rarest pieces come first, so the whole file stays available</span>
+    </div>
+  </section>
+
+  <!-- Lower row -->
+  <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+    <section aria-label="Speed over time" style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 32px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: baseline; gap: 12px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 700; flex: 1">Speed, last 3 minutes</h2>
+        <span style="font-size: 12px; color: #3D4148">Peak 7.9 MB/s</span>
+      </div>
+      <svg width="100%" height="150" viewBox="0 0 460 150" preserveAspectRatio="none" role="img" aria-label="Speed rose as peers connected and held around 5 megabytes per second">
+        <path d="M0 40H460M0 85H460M0 130H460" stroke="#EEF0F2" stroke-width="1"></path>
+        <path d="{{area}}" fill="#DCE6FF"></path>
+        <path d="{{line}}" fill="none" stroke="#7FA6FF" stroke-width="2.5" stroke-linejoin="round"></path>
+      </svg>
+      <div style="display: flex; justify-content: space-between; font-size: 11px; color: #3D4148; font-weight: 600"><span>3 min ago</span><span>Now</span></div>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <section aria-label="Connections" style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 32px; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: baseline">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 700; flex: 1">43 sources</h2>
+          <span style="font-size: 12px; color: #3D4148">Sharing 1.2 MB/s back</span>
+        </div>
+        <sc-for list="{{conns}}" as="c" hint-placeholder-count="4">
+          <div style="display: grid; grid-template-columns: minmax(0, 1fr) 72px 76px; gap: 12px; align-items: center; font-size: 13px">
+            <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.host}}</span>
+            <div style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.45); overflow: hidden"><div style="width: {{c.bar}}; height: 100%; background: #15171C"></div></div>
+            <span style="font-weight: 700; text-align: right">{{c.speed}}</span>
+          </div>
+        </sc-for>
+      </section>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <div style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 24px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #3D4148">Checksum</span>
+          <span style="font-size: 14px; font-weight: 700">Every piece checked</span>
+          <span style="font-size: 12px; color: #3D4148">Bad pieces are fetched again</span>
+        </div>
+        <div style="background: rgba(255,255,255,0.5); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 24px rgba(20,30,60,0.10); border-radius: 24px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #3D4148">When it finishes</span>
+          <span style="font-size: 14px; font-weight: 700">Keeps sharing</span>
+          <span style="font-size: 12px; color: #3D4148">Until you have shared 1.0x</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":760}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { paused: false }; }
+  renderVals() {
+    const paused = this.state.paused;
+    const fills = [100,0,31,0,100,12,0,44,0,18,0,88,0,9,0,0];
+    const sizes = [5,4,6,4,7,3,5,6,4,5,7,3,6,4,7,5];
+    const pieces = fills.map((f, i) => ({ size: sizes[i], fill: f + '%', color: f >= 100 ? '#15171C' : (paused ? '#9AA0A8' : '#1F5EFF') }));
+    const pts = [4,6,9,13,17,19,21,20,22,24,26,23,22,21,22,23,22,21,22,22];
+    const xy = pts.map((v, i) => [(i / (pts.length - 1)) * 460, 140 - v * 4.4]);
+    const line = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+    const conns = [['41 peers, 18 sending to you','88%','2.1 MB/s'],['deb.debian.org, web mirror','70%','2.1 MB/s'],['ftp.uni-kl.de, web mirror','44%','1.3 MB/s']]
+      .map(([host, bar, speed]) => ({ host, bar: paused ? '0%' : bar, speed: paused ? 'Paused' : speed }));
+    return {
+      pieces, line, area: line + 'L460 150L0 150Z', conns,
+      pct: '25%',
+      speed: paused ? 'Paused' : '5.5 MB/s',
+      eta: paused ? 'Pieces kept, resume any time' : 'About 9 min left',
+      btnLabel: paused ? 'Resume' : 'Pause',
+      btnBg: paused ? '#1F5EFF' : '#15171C',
+      btnFg: '#FFFFFF',
+      toggle: () => this.setState({ paused: !paused })
+    };
+  }
+}
+</script>
+</body>
+</html>

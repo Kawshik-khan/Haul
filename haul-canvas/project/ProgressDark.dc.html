@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul save and progress window, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#B5CBFF}
+button,input,select{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #1F5EFF;outline-offset:2px}
+@keyframes hlWave{from{transform:translateX(0)}to{transform:translateX(-48px)}}
+@keyframes hlSheen{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+@keyframes hlBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.hl-fluid{transition:width .45s cubic-bezier(.3,.7,.3,1)}
+.hl-wave{animation:hlWave 1.4s linear infinite}
+.hl-wave2{animation:hlWave 2.3s linear infinite reverse}
+.hl-sheen{animation:hlSheen 2.6s ease-in-out infinite}
+.hl-bob{animation:hlBob 1.8s ease-in-out infinite}
+.hl-still .hl-wave,.hl-still .hl-wave2,.hl-still .hl-sheen,.hl-still .hl-bob{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.hl-wave,.hl-wave2,.hl-sheen,.hl-bob{animation:none}.hl-fluid{transition:none}}
+@keyframes hlScroll{from{background-position-x:0}to{background-position-x:-120px}}
+@keyframes hlRide{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-3deg)}75%{transform:translateY(1px) rotate(2deg)}}
+.hl-scroll{animation:hlScroll linear infinite}
+.hl-ride{animation:hlRide ease-in-out infinite;transform-origin:50% 80%}
+.hl-car{transition:left .45s cubic-bezier(.3,.7,.3,1)}
+.hl-still .hl-scroll,.hl-still .hl-ride{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.hl-scroll,.hl-ride{animation:none}.hl-car{transition:none}}
+</style>
+</helmet>
+<div style="width: {{outerW}}; height: {{outerH}}; position: relative; overflow: hidden; background: {{outerBg}}; font-family: Manrope, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; color-scheme: dark">
+<sc-if value="{{showDesk}}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+  <div style="position: absolute; left: 3%; top: 4%; width: 52%; height: 52%; border-radius: 14px; background: #141821; padding: 28px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 52%; height: 10px; border-radius: 5px; background: #7AA2F7"></div>
+    <div style="width: 74%; height: 10px; border-radius: 5px; background: #E0AF68"></div>
+    <div style="width: 38%; height: 10px; border-radius: 5px; background: #9ECE6A"></div>
+  </div>
+  <div style="position: absolute; right: -8%; top: 30%; width: 56%; height: 60%; border-radius: 14px; background: #2B303A; overflow: hidden; display: flex; flex-direction: column">
+    <div style="height: 40px; background: #3A404B"></div>
+    <div style="margin: 22px; height: 38%; border-radius: 10px; background: #B88A2C"></div>
+    <div style="margin: 0 22px; width: 60%; height: 14px; border-radius: 7px; background: #3C82F6"></div>
+  </div>
+  <div style="position: absolute; left: 8%; bottom: -6%; width: 34%; height: 30%; border-radius: 14px; background: #A63A44"></div>
+</div>
+
+</sc-if>
+<!-- Window -->
+<div role="dialog" aria-labelledby="wtitle" style="position: relative; width: 600px; margin: {{winMargin}}; box-sizing: border-box; padding: 14px 16px 16px; border-radius: 22px; background: rgba(28,31,38,0.6); backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 24px 60px rgba(0,0,0,0.55); color: #F2F3F5; display: flex; flex-direction: column; gap: 12px">
+
+  <!-- Title bar -->
+  <div style="display: flex; align-items: center; gap: 14px; padding: 0 4px">
+    <div style="display: flex; gap: 8px; align-items: center"><button aria-label="Close" onClick="{{close}}" style="width: 24px; height: 24px; margin: -6px; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span></button><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span></div>
+    <h1 id="wtitle" style="margin: 0; flex: 1; min-width: 0; font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{title}}</h1>
+  </div>
+
+  <!-- STEP 1: save this download -->
+  <sc-if value="{{isInfo}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; gap: 12px; align-items: stretch">
+      <div style="flex: 1; min-width: 0; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 20px; padding: 14px 16px; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px 12px; align-items: center">
+        <label for="f-link" style="font-size: 13px; font-weight: 700">Link</label>
+        <input id="f-link" type="text" readonly value="{{link}}" style="height: 36px; border-radius: 12px; border: 0; padding: 0 12px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 13px; min-width: 0">
+
+        <label for="f-cat" style="font-size: 13px; font-weight: 700">Category</label>
+        <div style="display: flex; gap: 6px">
+          <select id="f-cat" style="flex: 1; height: 36px; border-radius: 12px; border: 0; padding: 0 10px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 13px; font-weight: 600">
+            <option>Compressed</option><option>Programs</option><option>Video</option><option>Documents</option>
+          </select>
+          <button aria-label="New category" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 18px; font-weight: 700; cursor: pointer">+</button>
+        </div>
+
+        <label for="f-path" style="font-size: 13px; font-weight: 700">Save as</label>
+        <div style="display: flex; gap: 6px">
+          <input id="f-path" type="text" value="{{savePath}}" style="flex: 1; height: 36px; border-radius: 12px; border: 0; padding: 0 12px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 13px; min-width: 0">
+          <button aria-label="Choose folder" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.08); color: #F2F3F5; cursor: pointer; display: flex; align-items: center; justify-content: center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2F3F5" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>
+          </button>
+        </div>
+
+        <span></span>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 28px">
+          <input type="checkbox" checked="{{remember}}" onChange="{{toggleRemember}}" style="width: 18px; height: 18px; margin: 0; accent-color: #1F5EFF">
+          Always save Compressed files here
+        </label>
+
+        <label for="f-note" style="font-size: 13px; font-weight: 700">Note</label>
+        <input id="f-note" type="text" placeholder="Optional, helps you find it later" style="height: 36px; border-radius: 12px; border: 0; padding: 0 12px; background: rgba(255,255,255,0.08); color: #F2F3F5; font-size: 13px; min-width: 0">
+      </div>
+
+      <div style="width: 128px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px">
+        <div style="width: 64px; height: 72px; border-radius: 16px; background: rgba(31,94,255,0.3); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">{{ext}}</div>
+        <span style="font-size: 18px; font-weight: 800">{{sizeLabel}}</span>
+        <span style="font-size: 12px; color: #B4B9C2; text-align: center">Can resume if interrupted</span>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px">
+      <button style="height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 14px; font-weight: 700; cursor: pointer">Download later</button>
+      <span style="flex: 1"></span>
+      <button style="height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 14px; font-weight: 700; cursor: pointer">Cancel</button>
+      <button onClick="{{start}}" style="height: 48px; padding: 0 26px; border: 0; border-radius: 24px; background: #1F5EFF; color: #FFFFFF; font-size: 14px; font-weight: 800; cursor: pointer">Start download</button>
+    </div>
+  </sc-if>
+
+  <!-- STEP 2: progress -->
+  <sc-if value="{{isRun}}" hint-placeholder-val="{{ false }}">
+    <div role="tablist" aria-label="Download window" style="display: flex; padding: 3px; border-radius: 20px; background: rgba(255,255,255,0.07)">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+        <button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="flex: 1; height: 34px; border: 0; border-radius: 17px; background: {{t.bg}}; color: {{t.fg}}; font-size: 13px; font-weight: 700; cursor: pointer">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 20px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px">
+      <sc-if value="{{isStatus}}" hint-placeholder-val="{{ true }}">
+        <span style="font-size: 12px; color: #B4B9C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{link}}</span>
+        <div style="display: grid; grid-template-columns: 92px minmax(0, 1fr) 80px minmax(0, 1fr); gap: 6px 12px; font-size: 13px">
+          <span style="color: #B4B9C2">Status</span><span style="font-weight: 700; color: {{statusColor}}">{{status}}</span>
+          <span style="color: #B4B9C2">File size</span><span style="font-weight: 700">{{sizeLabel}}</span>
+          <span style="color: #B4B9C2">Downloaded</span><span style="font-weight: 700">{{got}}</span>
+          <span style="color: #B4B9C2">Speed</span><span style="font-weight: 700">{{speed}}</span>
+          <span style="color: #B4B9C2">Time left</span><span style="font-weight: 700">{{eta}}</span>
+          <span style="color: #B4B9C2">Resume</span><span style="font-weight: 700">Supported</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{isLimit}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 13px; font-weight: 700">Maximum speed for this download</span>
+        <div role="radiogroup" aria-label="Maximum speed" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{caps}}" as="k" hint-placeholder-count="5">
+            <button role="radio" aria-checked="{{k.on}}" onClick="{{k.pick}}" style="height: 40px; border: 0; border-radius: 20px; background: {{k.bg}}; color: {{k.fg}}; font-size: 13px; font-weight: 700; cursor: pointer">{{k.label}}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+      <sc-if value="{{isLook}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 13px; font-weight: 700">How progress is shown</span>
+        <div role="radiogroup" aria-label="Progress style" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{looks}}" as="k" hint-placeholder-count="10">
+            <button role="radio" aria-checked="{{k.on}}" onClick="{{k.pick}}" style="height: 56px; border: 0; border-radius: 16px; background: {{k.bg}}; color: {{k.fg}}; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px"><span aria-hidden="true" style="font-size: 20px; line-height: 1">{{k.icon}}</span>{{k.label}}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{isRide}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 13px; font-weight: 700; color: #F2F3F5">Trail behind the rider</span>
+        <div role="radiogroup" aria-label="Trail" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{trails}}" as="k" hint-placeholder-count="2">
+            <button role="radio" aria-checked="{{k.on}}" onClick="{{k.pick}}" style="height: 40px; border: 0; border-radius: 20px; background: {{k.bg}}; color: {{k.fg}}; font-size: 13px; font-weight: 700; cursor: pointer">{{k.label}}</button>
+          </sc-for>
+        </div>
+        </sc-if>
+        <span style="font-size: 12px; color: #B4B9C2">The rider leads the way and the download flows behind it, as fast as the download. Try a speed limit to slow them down.</span>
+      </sc-if>
+      <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+        <sc-for list="{{after}}" as="x" hint-placeholder-count="3">
+          <label style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; min-height: 32px; cursor: pointer">
+            <input type="checkbox" checked="{{x.on}}" onChange="{{x.toggle}}" style="width: 18px; height: 18px; margin: 0; accent-color: #1F5EFF">{{x.label}}
+          </label>
+        </sc-for>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{isRide}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+    <div role="progressbar" aria-label="Downloaded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" class="{{stillCls}}" style="position: relative; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.12); margin-top: 18px; box-shadow: inset 0 1px 2px rgba(20,30,60,0.12)">
+      <div style="position: absolute; inset: 0; border-radius: 13px; overflow: hidden">
+      <sc-if value="{{trailScene}}" hint-placeholder-val="{{ true }}">
+      <div class="hl-fluid" style="position: absolute; left: 0; top: 0; bottom: 0; width: {{pctW}}; min-width: 26px; border-radius: 13px; overflow: hidden; background: {{scene.sky}}">
+        <div class="hl-scroll" style="position: absolute; inset: 0; background-image: {{scene.layer}}; background-repeat: repeat-x; background-size: {{scene.size}}; background-position: {{scene.pos}}; animation-duration: {{sceneDur}}"></div>
+        <div class="hl-sheen" style="position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.25), rgba(255,255,255,0))"></div>
+      </div>
+      </sc-if>
+      <sc-if value="{{trailFluid}}" hint-placeholder-val="{{ false }}">
+      <div class="hl-fluid" style="position: absolute; left: 0; top: 0; bottom: 0; width: {{pctW}}; min-width: 26px; border-radius: 13px; overflow: hidden; background: linear-gradient(180deg, #4C86FF 0%, #1F5EFF 55%, #1747D1 100%)">
+        <div class="hl-bob" style="position: absolute; left: 0; right: 0; top: 0; height: 12px">
+          <div class="hl-wave2" style="animation-duration: {{waveDur2}}; position: absolute; left: 0; top: 0; width: calc(100% + 48px); height: 10px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2748%27 height=%2710%27 viewBox=%270 0 48 10%27%3E%3Cpath d=%27M0 5 Q12 0 24 5 T48 5 V10 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.18%27/%3E%3C/svg%3E') repeat-x; background-size: 48px 10px; transform-origin: center"></div>
+          <div class="hl-wave" style="animation-duration: {{waveDur}}; position: absolute; left: 0; top: 2px; width: calc(100% + 48px); height: 10px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2748%27 height=%2710%27 viewBox=%270 0 48 10%27%3E%3Cpath d=%27M0 5 Q12 0 24 5 T48 5 V10 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.28%27/%3E%3C/svg%3E') repeat-x; background-size: 48px 10px"></div>
+        </div>
+        <div class="hl-sheen" style="position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.35), rgba(255,255,255,0))"></div>
+      </div>
+      </sc-if>
+      </div>
+      <div class="hl-car" style="position: absolute; left: max(-6px, calc({{pctW}} - 30px)); bottom: 2px; width: 40px; height: 40px; display: flex; align-items: flex-end; justify-content: center; filter: drop-shadow(0 2px 3px rgba(10,20,50,0.35))">
+        <span class="hl-ride" style="display: block; animation-duration: {{bobDur}}"><span aria-hidden="true" style="display: block; font-size: 30px; line-height: 1; transform: {{rider.turn}}">{{rider.icon}}</span></span>
+      </div>
+    </div>
+    <span style="font-size: 12px; font-weight: 600; color: #B4B9C2">{{rideLine}}</span>
+    </div>
+    </sc-if>
+    <sc-if value="{{fluid}}" hint-placeholder-val="{{ false }}">
+    <div role="progressbar" aria-label="Downloaded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" class="{{stillCls}}" style="position: relative; height: 22px; border-radius: 11px; background: rgba(255,255,255,0.12); overflow: hidden; box-shadow: inset 0 1px 2px rgba(20,30,60,0.12)">
+      <div class="hl-fluid" style="position: absolute; left: 0; top: 0; bottom: 0; width: {{pctW}}; min-width: 22px; border-radius: 11px; overflow: hidden; background: linear-gradient(180deg, #4C86FF 0%, #1F5EFF 55%, #1747D1 100%)">
+        <div class="hl-bob" style="position: absolute; left: 0; right: 0; top: 0; height: 12px">
+          <div class="hl-wave2" style="position: absolute; left: 0; top: 0; width: calc(100% + 48px); height: 10px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2748%27 height=%2710%27 viewBox=%270 0 48 10%27%3E%3Cpath d=%27M0 5 Q12 0 24 5 T48 5 V10 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.18%27/%3E%3C/svg%3E') repeat-x; background-size: 48px 10px; transform-origin: center"></div>
+          <div class="hl-wave" style="position: absolute; left: 0; top: 2px; width: calc(100% + 48px); height: 10px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2748%27 height=%2710%27 viewBox=%270 0 48 10%27%3E%3Cpath d=%27M0 5 Q12 0 24 5 T48 5 V10 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.28%27/%3E%3C/svg%3E') repeat-x; background-size: 48px 10px"></div>
+        </div>
+        <div class="hl-sheen" style="position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.35), rgba(255,255,255,0))"></div>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{notFluid}}" hint-placeholder-val="{{ true }}">
+    <div role="progressbar" aria-label="Downloaded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" style="display: flex; gap: 3px; height: 16px">
+      <sc-for list="{{pieces}}" as="p" hint-placeholder-count="8">
+        <div style="flex: 1 1 0; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden"><div style="width: {{p.fill}}; height: 100%; background: {{p.color}}"></div></div>
+      </sc-for>
+    </div>
+    </sc-if>
+
+
+    <sc-if value="{{details}}" hint-placeholder-val="{{ false }}">
+      <div style="background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); border-radius: 20px; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 4px">
+        <div style="display: grid; grid-template-columns: 28px minmax(0, 1fr) 70px 140px; gap: 10px; font-size: 11px; font-weight: 700; color: #B4B9C2; padding-bottom: 4px">
+          <span>No.</span><span>Piece</span><span style="text-align: right">Received</span><span style="text-align: right">Info</span>
+        </div>
+        <sc-for list="{{conns}}" as="c" hint-placeholder-count="8">
+          <div style="min-height: 26px; display: grid; grid-template-columns: 28px minmax(0, 1fr) 70px 140px; gap: 10px; align-items: center; font-size: 12px">
+            <span style="font-weight: 700; color: #B4B9C2">{{c.n}}</span>
+            <div style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden"><div style="width: {{c.fill}}; height: 100%; background: {{c.color}}"></div></div>
+            <span style="font-weight: 700; text-align: right">{{c.got}}</span>
+            <span style="color: #B4B9C2; text-align: right">{{c.state}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <div style="display: flex; gap: 8px">
+      <sc-if value="{{isTorrent}}" hint-placeholder-val="{{ false }}"><a href="DetailDark.dc.html" style="height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 13px; font-weight: 700; display: flex; align-items: center; text-decoration: none">Show details</a></sc-if><sc-if value="{{notTorrent}}" hint-placeholder-val="{{ true }}"><button aria-expanded="{{detailsAria}}" onClick="{{toggleDetails}}" style="border: 0; height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #F2F3F5; font-size: 13px; font-weight: 700; cursor: pointer">{{detailsLabel}}</button></sc-if>
+      <span style="flex: 1"></span>
+      <button onClick="{{togglePause}}" style="height: 44px; padding: 0 24px; border: 0; border-radius: 22px; background: #1F5EFF; color: #FFFFFF; font-size: 13px; font-weight: 800; cursor: pointer">{{pauseLabel}}</button>
+      <button onClick="{{cancel}}" style="height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: rgba(52,56,66,0.55); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 24px rgba(0,0,0,0.35); color: #FF8A70; font-size: 13px; font-weight: 700; cursor: pointer">Cancel</button>
+    </div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"enum","options":["info","run"],"default":"info"},"fileName":{"editor":null},"fileExt":{"editor":null},"totalMb":{"editor":null},"startMb":{"editor":null},"link":{"editor":null},"bare":{"editor":null},"torrent":{"editor":null},"fluid":{"editor":"boolean","default":false,"label":"Fluid progress bar"},"trail":{"editor":"enum","label":"Trail","options":["scene","fluid"],"default":"scene"},"ride":{"editor":"enum","label":"Opens with","options":["","pieces","fluid","boat","ship","horse","car","bus","truck","rocket","plane"],"default":""},"onClose":{"editor":null},"$preview":{"width":680,"height":780}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: (props && props.startStep) || 'info', remember: false, got: (props && props.startMb != null) ? props.startMb : 34.5, paused: false, details: false, tab: 'status', trail: (props && props.trail) || 'scene', look: (props && props.ride) || ((props && props.fluid) ? 'fluid' : 'boat'), cap: 0, tick: 0, after: { verify: true, open: false, sleep: false } };
+  }
+  componentDidMount() {
+    this.timer = setInterval(() => {
+      const s = this.state;
+      const T = this.props.totalMb ?? 1000;
+      if (s.step !== 'run' || s.paused || s.got >= T) return;
+      const rate = s.cap ? s.cap : 21.8;
+      this.setState({ got: Math.min(T, s.got + rate * 0.4), tick: s.tick + 1 });
+    }, 400);
+  }
+  componentWillUnmount() { clearInterval(this.timer); }
+  renderVals() {
+    const s = this.state, P = this.props, TOTAL = P.totalMb ?? 1000, bare = !!P.bare;
+    const fname = P.fileName ?? 'design-assets-q4.rar';
+    const fmt = (mb) => mb >= 1000 ? (mb / 1000).toFixed(2) + ' GB' : mb.toFixed(1) + ' MB';
+    const sizeLabel = TOTAL >= 1000 ? (TOTAL / 1000).toFixed(2) + ' GB' : TOTAL + ' MB';
+    const pct = s.got / TOTAL, done = s.got >= TOTAL;
+    const jitter = [0, 0.6, -0.4, 1.1, -0.8, 0.3][s.tick % 6];
+    const mbps = s.cap ? s.cap : 21.8 + jitter;
+    const left = (TOTAL - s.got) / mbps;
+    const eta = done ? 'Done' : s.paused ? 'Paused' : left >= 60 ? Math.floor(left / 60) + ' min ' + Math.round(left % 60) + ' s' : Math.round(left) + ' s';
+    const factors = [1.25, 0.9, 1.1, 0.8, 1.2, 0.95, 1.05, 0.85];
+    const live = s.paused ? '#9AA0A8' : '#1F5EFF';
+    const pieces = factors.map((f) => { const v = Math.min(100, pct * 100 * f); return { fill: v.toFixed(1) + '%', color: v >= 100 ? '#F2F3F5' : live }; });
+    const conns = factors.map((f, i) => {
+      const v = Math.min(100, pct * 100 * f), fin = v >= 100;
+      return { n: '#' + (i + 1), fill: v.toFixed(1) + '%', color: fin ? '#F2F3F5' : live, got: fmt(v * TOTAL / 800),
+        state: fin ? 'Finished' : s.paused ? 'Paused' : 'Receiving ' + (mbps * f / 8).toFixed(1) + ' MB/s' };
+    });
+    const tabs = [['status', 'Status'], ['limit', 'Speed limit'], ['look', 'Look'], ['done', 'When done']].map(([id, label]) => {
+      const on = s.tab === id;
+      return { label, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'transparent', fg: on ? '#15171C' : '#C4C8CF', pick: () => this.setState({ tab: id }) };
+    });
+    const caps = [[0, 'No limit'], [1, '1 MB/s'], [5, '5 MB/s'], [10, '10 MB/s'], [25, '25 MB/s']].map(([v, label]) => {
+      const on = s.cap === v;
+      return { label, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'rgba(255,255,255,0.08)', fg: on ? '#15171C' : '#F2F3F5', pick: () => this.setState({ cap: v }) };
+    });
+    const after = [['verify', 'Check the file against its SHA-256 when done'], ['open', 'Open the folder when done'], ['sleep', 'Put the computer to sleep when done']].map(([id, label]) => {
+      const on = !!s.after[id];
+      return { label, on, toggle: () => this.setState({ after: { ...s.after, [id]: !on } }) };
+    });
+
+    const RIDES = { pieces: ['▦', 'Pieces'], fluid: ['💧', 'Fluid'], boat: ['⛵', 'Boat', 'water', 'scaleX(-1)'], ship: ['🚢', 'Ship', 'water', 'scaleX(-1)'], horse: ['🐎', 'Horse', 'field', 'scaleX(-1)'],
+      car: ['🚗', 'Car', 'road', 'scaleX(-1)'], bus: ['🚌', 'Bus', 'road', 'scaleX(-1)'], truck: ['🚚', 'Truck', 'road', 'scaleX(-1)'], rocket: ['🚀', 'Rocket', 'space', 'rotate(45deg)'], plane: ['✈️', 'Plane', 'sky', 'rotate(45deg)'] };
+    const SCENES = {
+      water: { sky: 'linear-gradient(180deg, #BFE3FF 0%, #BFE3FF 32%, #4E9BE6 32%, #2F72C9 100%)', size: '60px 10px, 120px 8px', pos: '0 5px, 0 0',
+        layer: "url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2760%27 height=%2710%27%3E%3Cpath d=%27M0 5 Q15 0 30 5 T60 5 V10 H0Z%27 fill=%27%23FFFFFF%27 fill-opacity=%270.4%27/%3E%3C/svg%3E'), radial-gradient(ellipse 8px 2px at 90px 20px, rgba(255,255,255,0.7) 98%, transparent)" },
+      road: { sky: 'linear-gradient(180deg, #4A505C 0%, #2A2E36 100%)', size: '40px 2px, 120px 26px', pos: '0 12px, 0 0',
+        layer: "linear-gradient(90deg, #F2C14E 0 20px, transparent 20px), linear-gradient(180deg, rgba(255,255,255,0.35) 0 1px, transparent 1px 25px, rgba(255,255,255,0.35) 25px)" },
+      field: { sky: 'linear-gradient(180deg, #CFEFFF 0%, #CFEFFF 38%, #7CC46A 38%, #5FA54F 100%)', size: '20px 9px, 120px 10px', pos: '0 15px, 0 0',
+        layer: "linear-gradient(90deg, transparent 0 13px, rgba(40,90,30,0.5) 13px 15px, transparent 15px), radial-gradient(ellipse 10px 3px at 60px 5px, rgba(255,255,255,0.9) 98%, transparent)" },
+      sky: { sky: 'linear-gradient(180deg, #7DB8FF 0%, #D7ECFF 100%)', size: '120px 26px', pos: '0 0',
+        layer: "radial-gradient(ellipse 14px 5px at 30px 8px, rgba(255,255,255,0.95) 98%, transparent), radial-gradient(ellipse 18px 5px at 90px 18px, rgba(255,255,255,0.85) 98%, transparent)" },
+      space: { sky: 'linear-gradient(180deg, #0D1330 0%, #27306B 100%)', size: '60px 26px, 120px 26px', pos: '0 0, 0 0',
+        layer: "radial-gradient(circle 1.5px at 12px 6px, #FFFFFF 98%, transparent), radial-gradient(circle 1px at 70px 18px, #FFFFFF 98%, transparent)" },
+    };
+    const look = s.look, RD = RIDES[look] || RIDES.ship;
+    const base = s.cap ? s.cap : 21.8;
+    const rider = { icon: RD[0], turn: RD[3] || 'none' };
+    const scene = SCENES[RD[2] || 'water'];
+    const pace = base >= 20 ? 'flying along' : base >= 10 ? 'cruising' : base >= 5 ? 'taking it easy' : 'crawling';
+    const rideLine = done ? 'The ' + RD[1].toLowerCase() + ' has arrived' : s.paused ? 'The ' + RD[1].toLowerCase() + ' is waiting for you' : 'The ' + RD[1].toLowerCase() + ' is ' + pace + ' at ' + mbps.toFixed(1) + ' MB/s';
+    const looks = Object.keys(RIDES).map((id) => { const on = look === id; return { icon: RIDES[id][0], label: RIDES[id][1], on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'rgba(255,255,255,0.08)', fg: on ? '#15171C' : '#F2F3F5', pick: () => this.setState({ look: id }) }; });
+    const trails = [['scene', 'Scene'], ['fluid', 'Fluid']].map(([id, label]) => { const on = s.trail === id; return { label, on: on ? 'true' : 'false', bg: on ? '#F2F3F5' : 'rgba(255,255,255,0.08)', fg: on ? '#15171C' : '#F2F3F5', pick: () => this.setState({ trail: id }) }; });
+    const pctTxt = (pct * 100).toFixed(pct < 0.1 ? 2 : 1) + '%';
+    return {
+      isInfo: s.step === 'info', isRun: s.step === 'run',
+      title: s.step === 'info' ? 'Save this download' : Math.floor(pct * 100) + '%  ' + fname,
+      remember: s.remember, toggleRemember: () => this.setState({ remember: !s.remember }),
+      start: () => this.setState({ step: 'run' }),
+      tabs, caps, after, pieces, conns,
+      isStatus: s.tab === 'status', isLimit: s.tab === 'limit', isDone: s.tab === 'done',
+      status: done ? 'Finished' : s.paused ? 'Paused' : 'Receiving data',
+      statusColor: done ? '#F2F3F5' : s.paused ? '#B4B9C2' : '#8FB0FF',
+      got: (s.got >= TOTAL ? sizeLabel : fmt(s.got)) + ' (' + pctTxt + ')',
+      speed: done || s.paused ? '0 MB/s' : mbps.toFixed(1) + ' MB/s',
+      eta, pctNum: Math.floor(pct * 100), pctW: (pct * 100).toFixed(2) + '%', fluid: look === 'fluid', notFluid: look === 'pieces', isRide: !!RD[2], trails, trailScene: s.trail !== 'fluid', trailFluid: s.trail === 'fluid', isLook: s.tab === 'look', looks, rider, scene, rideLine, pctFrac: Math.min(1, pct).toFixed(4), sceneDur: Math.max(0.6, Math.min(12, 26 / base)).toFixed(2) + 's', waveDur: Math.max(0.35, Math.min(6, 30 / base)).toFixed(2) + 's', waveDur2: Math.max(0.6, Math.min(9, 50 / base)).toFixed(2) + 's', bobDur: Math.max(0.22, Math.min(1.4, 5 / base)).toFixed(2) + 's', stillCls: (s.paused || s.got >= TOTAL) ? 'hl-still' : '',
+      details: s.details, detailsAria: s.details ? 'true' : 'false',
+      detailsLabel: s.details ? 'Hide details' : 'Show details',
+      toggleDetails: () => this.setState({ details: !s.details }),
+      pauseLabel: done ? 'Open' : s.paused ? 'Resume' : 'Pause',
+      togglePause: () => { if (!done) this.setState({ paused: !s.paused }); },
+      cancel: () => { if (P.onClose) P.onClose(); else this.setState({ step: 'info', got: 34.5, paused: false, details: false, tab: 'status' }); },
+      isTorrent: !!P.torrent, notTorrent: !P.torrent,
+      close: () => { if (P.onClose) P.onClose(); },
+      showDesk: !bare, outerW: bare ? '600px' : '680px', outerH: bare ? 'auto' : '780px', outerBg: bare ? 'transparent' : '#1C2029', winMargin: bare ? '0' : '40px auto 0',
+      link: P.link ?? 'https://files.example.com/d/7f3k2ca3vr7rjo4tpxrjjb3uwtubbfraac/design-assets-q4.rar', savePath: 'D:\\Downloads\\Compressed\\' + fname, ext: P.fileExt ?? 'RAR', sizeLabel
+    };
+  }
+}
+</script>
+</body>
+</html>
