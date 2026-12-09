@@ -172,7 +172,7 @@ fn open_folder(app: AppHandle, eng: Eng, id: i64) -> Res<()> {
 #[tauri::command]
 async fn video_probe(eng: Eng<'_>, url: String) -> Res<video::VideoInfo> {
     let eng = eng.inner().clone();
-    video::probe(&eng, &url).await.map_err(ea)
+    video::probe(&eng, &url, None).await.map_err(ea)
 }
 
 #[tauri::command]
@@ -212,7 +212,7 @@ async fn peek(url: String, headers: HashMap<String, String>) -> Res<serde_json::
         return Ok(serde_json::json!({}));
     }
     let c = engine::make_client(&headers).map_err(ea)?;
-    let p = engine::peek(&c, &url).await.map_err(ea)?;
+    let p = engine::peek(&c, &url, &engine::Ask::from_headers(&headers)).await.map_err(ea)?;
     Ok(serde_json::json!({"size": p.size, "name": p.file_name, "resumable": p.resumable}))
 }
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Haul",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Send links, videos and browser downloads to the Haul download manager.",
   "permissions": [
     "contextMenus",
@@ -9,7 +9,8 @@
     "storage",
     "cookies",
     "activeTab",
-    "scripting"
+    "scripting",
+    "webRequest"
   ],
   "host_permissions": [
     "<all_urls>"

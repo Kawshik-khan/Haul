@@ -145,12 +145,14 @@ fn fsize(f: &Value) -> Option<i64> {
     f["filesize"].as_i64().or_else(|| f["filesize_approx"].as_i64()).or_else(|| f["filesize"].as_f64().map(|x| x as i64))
 }
 
-pub async fn probe(eng: &Arc<Engine>, url: &str) -> Result<VideoInfo> {
+pub async fn probe(eng: &Arc<Engine>, url: &str, referer: Option<&str>) -> Result<VideoInfo> {
     let exe = ytdlp(eng).ok_or_else(|| anyhow!("NEED_YTDLP"))?;
-    let out = tokio::time::timeout(
-        Duration::from_secs(90),
-        cmd(&exe).args(["-J", "--no-playlist", "--no-warnings", url]).output(),
-    )
+    let mut c = cmd(&exe);
+    c.args(["-J", "--no-playlist", "--no-warnings"]);
+    if let Some(r) = referer.filter(|r| r.starts_with("http")) {
+        c.args(["--referer", r]);
+    }
+    let out = tokio::time::timeout(Duration::from_secs(90), c.arg(url).output())
     .await
     .context("The video page took too long to answer")??;
     if !out.status.success() {

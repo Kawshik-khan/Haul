@@ -87,7 +87,12 @@ async function initSave() {
   $('#saveView').hidden = false;
   await fit();
   $('#start').focus();
-  if (!add.size && !isVideo && /^https?:/.test(add.url)) {
+  // A form POST is sent again only when the download starts: asking twice can make some sites
+  // run the form twice or refuse the second time. The browser already told us the name.
+  const posted = add.method && add.method.toUpperCase() !== 'GET';
+  if (posted && !add.size) {
+    $('#size').textContent = 'Size unknown';
+  } else if (!add.size && !isVideo && /^https?:/.test(add.url)) {
     try {
       const p = await invoke('peek', { url: add.url, headers: headers() });
       if (p.size) $('#size').textContent = bytes(p.size);
@@ -99,7 +104,8 @@ async function initSave() {
   }
 }
 function headers() {
-  const h = {};
+  const h = { ...(add.headers || {}) };
+  if (add.method && add.method.toUpperCase() !== 'GET') { h[':method'] = add.method; if (add.body) h[':body'] = add.body; }
   if (add.cookies) h.cookie = add.cookies;
   if (add.referrer) h.referer = add.referrer;
   if (add.user_agent) h['user-agent'] = add.user_agent;

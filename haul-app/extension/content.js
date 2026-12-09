@@ -88,6 +88,42 @@
   });
   const pageKey = () => location.href.split('#')[0];
 
+  // ---------------------------------------------------------------- the video's own address
+  // On a feed or search page (Pinterest, X, Reddit, Instagram…) the page address is not the
+  // video's: yt-dlp would read the whole feed or, like Pinterest's /search/pins/, fail with a 404.
+  // So find the link to the post the video sits in.
+  const PERMALINKS = [
+    [/(^|\.)pinterest\.[a-z.]+$/, /^\/pin\/[\w-]+\/?$/],
+    [/(^|\.)(twitter|x)\.com$/, /^\/[\w]+\/status\/\d+/],
+    [/(^|\.)reddit\.com$/, /^\/r\/[\w]+\/comments\/\w+/],
+    [/(^|\.)instagram\.com$/, /^\/(?:[\w.]+\/)?(p|reel|tv)\/[\w-]+\/?$/],
+    [/(^|\.)tiktok\.com$/, /^\/@[\w.]+\/video\/\d+/],
+    [/(^|\.)facebook\.com$/, /^\/(?:[\w.]+\/videos\/\d+|reel\/\d+|watch\/?)$/],
+  ];
+  const permalinkPattern = () => PERMALINKS.find(([hostRe]) => hostRe.test(location.hostname))?.[1] || null;
+  function permalinkOf(a, re) {
+    let u;
+    try { u = new URL(a.getAttribute('href'), location.href); } catch { return null; }
+    if (u.origin !== location.origin || !re.test(u.pathname)) return null;
+    return u.origin + u.pathname + (u.pathname === '/watch' || u.pathname === '/watch/' ? u.search : '');
+  }
+  // the address to ask yt-dlp about, or null when the video's own page can't be told
+  function videoUrl(v) {
+    const re = permalinkPattern();
+    if (!re) return pageKey();
+    const own = v && v.closest('a[href]') && permalinkOf(v.closest('a[href]'), re);
+    if (own) return own;
+    if (re.test(location.pathname)) return pageKey(); // already on the post's own page
+    // walk up from the video until a container holds a post link; two or more means we left the card
+    for (let e = v && v.parentElement, i = 0; e && e !== document.body && i < 25; e = e.parentElement, i++) {
+      const found = new Set();
+      for (const a of e.querySelectorAll('a[href]')) { const p = permalinkOf(a, re); if (p) found.add(p); }
+      if (found.size === 1) return [...found][0];
+      if (found.size > 1) break;
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- which video
   function visibleSize(v) {
     const r = v.getBoundingClientRect();
@@ -126,10 +162,53 @@
   }
 
   // ---------------------------------------------------------------- the menu
-  function getFormats(force) {
-    const key = pageKey();
-    if (force || !cache.has(key)) cache.set(key, send({ type: 'formats', url: key }));
+  function probe(key, force) {
+    if (force || !cache.has(key)) cache.set(key, send({ type: 'formats', url: key, referrer: location.href }).then((r) => (r && r.ok ? { ...r, url: key } : r)));
     return cache.get(key);
+  }
+  function getFormats(force) {
+    const key = videoUrl(current);
+    if (!key) return Promise.resolve({ ok: false, noPermalink: true });
+    return probe(key, force);
+  }
+
+  // ---------------------------------------------------------------- what the page is playing
+  // The extension notes the video streams this tab receives (HLS, DASH, whole files), as IDM does.
+  // A video's stream is the one that arrived closest to when that video started loading.
+  const started = new WeakMap(); // <video> -> when it started loading
+  document.addEventListener('loadstart', (e) => { if (e.target instanceof HTMLVideoElement) started.set(e.target, Date.now()); }, true);
+  async function streamFor(v) {
+    const r = await send({ type: 'streams' });
+    const list = (r && r.streams) || [];
+    if (!list.length) return null;
+    const src = v && (v.currentSrc || v.src);
+    const same = list.find((s) => s.url === src);
+    if (same) return { s: same, sure: true };
+    const at = v && started.get(v);
+    if (at) {
+      const near = list.filter((s) => s.t > at - 3000 && s.t < at + 10000).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at));
+      if (near.length) return { s: near[0], sure: true };
+    }
+    // a guess: the latest playlist, else the latest file
+    const best = [...list].reverse().find((s) => s.kind !== 'file') || list[list.length - 1];
+    return { s: best, sure: false };
+  }
+  // shows the qualities for a stream; false when Haul couldn't read it
+  async function tryStream(s, force) {
+    const title = document.title;
+    if (s.kind === 'file') { drawList({ title, options: [] }, s.url, s.url, s.size); return true; }
+    const r = await probe(s.url, force);
+    if (!menuOpen) return true;
+    if (r && r.ok) { drawList({ ...r.video, title }, null, s.url); return true; }
+    if (r && r.need === 'yt-dlp') { needYtdlp(); return true; }
+    return false;
+  }
+  function needYtdlp() {
+    setMenu(note('Haul needs yt-dlp to read videos.', "It's a free tool (about 18 MB). Haul can get it for you now.", 'Get yt-dlp', async () => {
+      loading('Getting yt-dlp… this takes a few seconds');
+      await send({ type: 'getYtdlp' });
+      setTimeout(() => menuOpen && openMenu(true), 12000);
+    }));
   }
   function directSrc() {
     const s = current && (current.currentSrc || current.src);
@@ -144,37 +223,41 @@
     $('menu').hidden = false;
     $('go').setAttribute('aria-expanded', 'true');
     loading('Asking Haul for the qualities…');
+    // first what this video is playing, when that's clear; then its page; then a guess at its stream
+    const mine = await streamFor(current);
+    if (!menuOpen) return;
+    if (mine && mine.sure && await tryStream(mine.s, force)) return;
+    if (!menuOpen) return;
     const r = await getFormats(force);
     if (!menuOpen) return;
     const direct = directSrc();
     if (!r.ok) {
-      if (r.need === 'yt-dlp') {
-        setMenu(note('Haul needs yt-dlp to read videos.', "It's a free tool (about 18 MB). Haul can get it for you now.", 'Get yt-dlp', async () => {
-          loading('Getting yt-dlp… this takes a few seconds');
-          await send({ type: 'getYtdlp' });
-          setTimeout(() => menuOpen && openMenu(true), 12000);
-        }));
+      if (r.need === 'yt-dlp') return needYtdlp();
+      if (mine && !mine.sure && await tryStream(mine.s, force)) return;
+      if (!menuOpen) return;
+      if (direct) return drawList({ title: document.title, options: [] }, direct);
+      if (r.noPermalink) {
+        setMenu(note('Open this video first.', "This page lists many posts, and Haul can't tell which one this video belongs to. Click the video to open its own page, then use the button there."));
         return;
       }
-      if (direct) return drawList({ title: document.title, options: [] }, direct);
       const [title, text] = r.status === 401
         ? ['Pair the Haul extension first.', "Click the Haul icon in the toolbar and paste the pairing code from Haul's Settings."]
         : r.status === 0 ? ['Haul is not running.', 'Start Haul, then try again.'] : ['Haul could not read this video.', r.error || ''];
       setMenu(note(title, text, 'Try again', () => openMenu(true)));
       return;
     }
-    drawList(r.video, direct);
+    drawList(r.video, direct, r.url);
   }
   let items = [];
-  function drawList(video, direct) {
+  function drawList(video, direct, url = pageKey(), directSize = null) {
     const title = video.title || document.title;
     items = (video.options || []).map((o) => {
       const h = parseInt(o.label, 10);
       const hd = h >= 2160 ? '' : h >= 720 ? ' HD' : '';
       const q = o.label === 'Sound only' ? 'Sound only' : `${o.label}${hd}`;
-      return { url: pageKey(), format: o.format, quality: `${q}, ${o.detail.toLowerCase()}`, q, size: o.size, title };
+      return { url, format: o.format, quality: `${q}, ${o.detail.toLowerCase()}`, q, size: o.size, title };
     });
-    if (direct && !/^blob:/.test(direct) && !items.length) items.push({ url: direct, format: null, quality: 'The file the page is playing', q: 'Direct file', size: null, title, direct: true });
+    if (direct && !/^blob:/.test(direct) && !items.length) items.push({ url: direct, format: null, quality: 'The file the page is playing', q: 'Direct file', size: directSize, title, direct: true });
     if (!items.length) {
       setMenu(note('No qualities found.', "This site may need ffmpeg: get it in Haul's Settings, under Video and sound."));
       return;

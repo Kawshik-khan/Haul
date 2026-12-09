@@ -38,6 +38,14 @@ pub struct BrowserAdd {
     pub format_id: Option<String>,
     #[serde(default)]
     pub quality: Option<String>,
+    /// How the browser asked for it, when it was not a plain GET: "POST" and the body in base64
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    /// the browser's own request headers, for links that need more than cookies and a referrer
+    #[serde(default)]
+    pub headers: Option<std::collections::HashMap<String, String>>,
 }
 
 fn allowed_origin(h: &HeaderMap) -> Result<Option<String>, ()> {
@@ -184,6 +192,8 @@ async fn control(State(eng): State<Arc<Engine>>, h: HeaderMap, Json(c): Json<Con
 #[derive(Deserialize)]
 struct FormatsReq {
     url: String,
+    /// the page the video plays on: some video servers only answer when it's sent
+    referrer: Option<String>,
 }
 
 /// The qualities on a video page, for the button the extension puts on videos.
@@ -195,7 +205,7 @@ async fn formats(State(eng): State<Arc<Engine>>, h: HeaderMap, Json(r): Json<For
     if !r.url.starts_with("http") {
         return with_cors(Json(serde_json::json!({"ok": false, "error": "bad link"})).into_response(), origin);
     }
-    let body = match crate::video::probe(&eng, &r.url).await {
+    let body = match crate::video::probe(&eng, &r.url, r.referrer.as_deref()).await {
         Ok(v) => serde_json::json!({"ok": true, "video": v}),
         Err(e) => {
             let msg = format!("{e:#}");

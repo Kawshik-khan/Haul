@@ -354,7 +354,8 @@ document.addEventListener('paste', (e) => {
 });
 
 function fromBrowser(b) {
-  const headers = {};
+  const headers = { ...(b.headers || {}) };
+  if (b.method && b.method.toUpperCase() !== 'GET') { headers[':method'] = b.method; if (b.body) headers[':body'] = b.body; }
   if (b.cookies) headers.cookie = b.cookies;
   if (b.referrer) headers.referer = b.referrer;
   if (b.user_agent) headers['user-agent'] = b.user_agent;

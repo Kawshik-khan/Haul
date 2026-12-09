@@ -88,12 +88,26 @@
     </button>
   </section>
 
+  <!-- which file types are caught -->
+  <details class="card glass types" id="typesCard" hidden>
+    <summary>File types Haul catches</summary>
+    <div class="stack">
+      <label class="muted small" for="fileTypes">Extensions, separated by spaces. Leave empty to catch every download.</label>
+      <textarea id="fileTypes" rows="4" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn primary grow" id="saveTypes">Save</button>
+        <button class="btn" id="resetTypes">Default</button>
+      </div>
+    </div>
+  </details>
+
   <footer class="foot" id="foot" hidden>
     <span class="muted small" id="footText"></span>
     <button class="link small" id="unpair">Unpair</button>
   </footer>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="filetypes.js"></script>
 <script src="ride.js"></script>
 <script src="popup.js"></script>
 </body>

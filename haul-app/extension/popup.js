@@ -215,12 +215,31 @@ $('#allCatch').onclick = async () => {
   renderSwitches();
 };
 
+// ------------------------------------------------------------------ file types
+async function renderTypes() {
+  const s = await chrome.storage.local.get({ fileTypes: DEFAULT_FILE_TYPES });
+  $('#fileTypes').value = s.fileTypes;
+}
+$('#saveTypes').onclick = async () => {
+  const v = $('#fileTypes').value.trim().replace(/\s+/g, ' ');
+  await chrome.storage.local.set({ fileTypes: v });
+  $('#fileTypes').value = v;
+  $('#saveTypes').textContent = 'Saved';
+  setTimeout(() => { $('#saveTypes').textContent = 'Save'; }, 1200);
+};
+$('#resetTypes').onclick = async () => {
+  await chrome.storage.local.set({ fileTypes: DEFAULT_FILE_TYPES });
+  renderTypes();
+};
+renderTypes();
+
 // ------------------------------------------------------------------ states
 function showState(state) {
   const paired = state === 'ok';
   $('#pairCard').hidden = state !== 'unpaired';
   $('#offCard').hidden = state !== 'off' && state !== 'badtoken';
   $('#toggles').hidden = !paired;
+  $('#typesCard').hidden = !paired;
   $('#foot').hidden = state === 'unpaired';
   if (!paired) { $('#nowCard').hidden = true; $('#videoCard').hidden = true; $('#filesCard').hidden = true; }
   if (state === 'badtoken') {

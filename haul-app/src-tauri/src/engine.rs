@@ -19,7 +19,7 @@ use std::{
     fs::File,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -99,6 +99,25 @@ pub struct AddRequest {
     pub source: Option<String>,
     #[serde(default)]
     pub allow_duplicate: bool,
+    /// other links to the same file; pieces are read from all of them at once
+    #[serde(default)]
+    pub mirrors: Vec<String>,
+}
+
+/// At most this many mirrors besides the link itself.
+const MAX_MIRRORS: usize = 8;
+
+fn clean_mirrors(url: &str, list: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for m in list.iter().flat_map(|m| m.split(['
+', '', ' ', '	'])) {
+        let m = m.trim();
+        if (m.starts_with("http://") || m.starts_with("https://")) && m != url && !out.iter().any(|o| o == m) {
+            out.push(m.to_string());
+        }
+    }
+    out.truncate(MAX_MIRRORS);
+    out
 }
 fn yes() -> bool {
     true
@@ -192,7 +211,13 @@ impl Engine {
         };
         let conns = req.connections.unwrap_or_else(|| self.setting_i64("connections", 8)).clamp(1, 32);
         let checksum = req.checksum.as_deref().and_then(checksum::parse_expected);
-        let headers = serde_json::to_string(&req.headers)?;
+        let mut hdrs = req.headers.clone();
+        let mirrors = clean_mirrors(&url, &req.mirrors);
+        if kind == "http" && !mirrors.is_empty() {
+            hdrs.insert(":mirrors".into(), mirrors.join("
+"));
+        }
+        let headers = serde_json::to_string(&hdrs)?;
         let status = if req.start { "queued" } else { "paused" };
         let id = self.db.insert(
             &url, &kind, &name, name_auto, &save_dir, conns, &headers, checksum,
@@ -444,6 +469,13 @@ impl Limiter {
 
 // ---------------------------------------------------------------- HTTP
 
+/// Headers that belong to one connection or that Haul sets itself, never copied from the browser.
+const NOT_FORWARDED: &[&str] = &[
+    "host", "content-length", "range", "if-range", "accept-encoding", "connection", "keep-alive",
+    "transfer-encoding", "te", "trailer", "upgrade", "expect", "if-match", "if-none-match",
+    "if-modified-since", "if-unmodified-since",
+];
+
 pub fn make_client(headers: &HashMap<String, String>) -> Result<Client> {
     let mut h = header::HeaderMap::new();
     let mut ua = UA.to_string();
@@ -453,10 +485,12 @@ pub fn make_client(headers: &HashMap<String, String>) -> Result<Client> {
             ua = v.clone();
             continue;
         }
-        if ["cookie", "referer", "authorization", "accept-language", "origin"].contains(&lk.as_str()) {
-            if let (Ok(name), Ok(val)) = (header::HeaderName::from_bytes(lk.as_bytes()), header::HeaderValue::from_str(v)) {
-                h.insert(name, val);
-            }
+        // ":method" and ":body" are how the request is made, not headers (see Ask)
+        if lk.starts_with(':') || lk.starts_with("proxy-") || NOT_FORWARDED.contains(&lk.as_str()) {
+            continue;
+        }
+        if let (Ok(name), Ok(val)) = (header::HeaderName::from_bytes(lk.as_bytes()), header::HeaderValue::from_str(v)) {
+            h.insert(name, val);
         }
     }
     h.insert(header::ACCEPT_ENCODING, header::HeaderValue::from_static("identity"));
@@ -466,6 +500,40 @@ pub fn make_client(headers: &HashMap<String, String>) -> Result<Client> {
         .connect_timeout(Duration::from_secs(20))
         .pool_max_idle_per_host(2)
         .build()?)
+}
+
+/// How the browser asked for the file. A plain link is a GET; a form that answers with a file is
+/// a POST with its body. Kept in the download's headers map under ":method" and ":body" (base64):
+/// those can never be real header names, so they live there without a new column.
+#[derive(Clone, Default)]
+pub struct Ask {
+    method: Option<reqwest::Method>,
+    body: Option<Vec<u8>>,
+}
+
+impl Ask {
+    pub fn from_headers(h: &HashMap<String, String>) -> Self {
+        use base64::Engine as _;
+        let method = h
+            .get(":method")
+            .and_then(|m| reqwest::Method::from_bytes(m.trim().to_ascii_uppercase().as_bytes()).ok())
+            .filter(|m| *m != reqwest::Method::GET);
+        let body = h.get(":body").and_then(|b| base64::engine::general_purpose::STANDARD.decode(b.trim()).ok());
+        Ask { method, body }
+    }
+
+    pub fn open(&self, client: &Client, url: &str) -> reqwest::RequestBuilder {
+        match &self.method {
+            None => client.get(url),
+            Some(m) => {
+                let r = client.request(m.clone(), url);
+                match &self.body {
+                    Some(b) => r.body(b.clone()),
+                    None => r,
+                }
+            }
+        }
+    }
 }
 
 pub struct Probe {
@@ -497,14 +565,14 @@ fn disposition_name(v: &str) -> Option<String> {
     None
 }
 
-pub async fn peek(client: &Client, url: &str) -> Result<Probe> {
-    tokio::time::timeout(Duration::from_secs(15), probe(client, url, &CancellationToken::new()))
+pub async fn peek(client: &Client, url: &str, ask: &Ask) -> Result<Probe> {
+    tokio::time::timeout(Duration::from_secs(15), probe(client, url, ask, &CancellationToken::new()))
         .await
         .map_err(|_| anyhow::anyhow!("The server took too long to answer"))?
 }
 
-async fn probe(client: &Client, url: &str, cancel: &CancellationToken) -> Result<Probe> {
-    let send = client.get(url).header(header::RANGE, "bytes=0-0").send();
+async fn probe(client: &Client, url: &str, ask: &Ask, cancel: &CancellationToken) -> Result<Probe> {
+    let send = ask.open(client, url).header(header::RANGE, "bytes=0-0").send();
     let resp = tokio::select! {
         r = send => r.with_context(|| format!("Could not reach {}", host_of(url)))?,
         _ = cancel.cancelled() => bail!("stopped"),
@@ -647,7 +715,7 @@ fn write_at(f: &File, buf: &[u8], off: u64) -> std::io::Result<()> {
     f.write_all_at(buf, off)
 }
 
-async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, resumable: bool, job: &Job) -> Result<()> {
+async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, ask: &Ask, resumable: bool, job: &Job) -> Result<()> {
     let (pos, end) = {
         let v = sh.slots.lock().unwrap();
         (v[i].s.pos, v[i].s.end)
@@ -655,7 +723,7 @@ async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, resumabl
     if end >= 0 && pos > end {
         return Ok(());
     }
-    let mut req = client.get(url);
+    let mut req = ask.open(client, url);
     if resumable {
         let range = if end >= 0 { format!("bytes={pos}-{end}") } else { format!("bytes={pos}-") };
         req = req.header(header::RANGE, range);
@@ -711,7 +779,7 @@ async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, resumabl
     }
 }
 
-async fn worker(sh: Arc<Shared>, client: Client, url: String, resumable: bool, job: Arc<Job>) -> Result<()> {
+async fn worker(sh: Arc<Shared>, client: Client, url: String, ask: Ask, resumable: bool, job: Arc<Job>) -> Result<()> {
     loop {
         if job.cancel.is_cancelled() {
             return Ok(());
@@ -719,7 +787,7 @@ async fn worker(sh: Arc<Shared>, client: Client, url: String, resumable: bool, j
         let Some(i) = sh.claim(resumable) else { return Ok(()) };
         let mut tries = 0u32;
         let res = loop {
-            match fetch_piece(i, &sh, &client, &url, resumable, &job).await {
+            match fetch_piece(i, &sh, &client, &url, &ask, resumable, &job).await {
                 Ok(()) => break Ok(()),
                 Err(_) if job.cancel.is_cancelled() => break Ok(()),
                 Err(e) => {
@@ -763,6 +831,7 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
     let id = d.id;
     let headers: HashMap<String, String> = serde_json::from_str(&d.headers).unwrap_or_default();
     let probe_client = make_client(&headers)?;
+    let ask = Ask::from_headers(&headers);
     let dir = PathBuf::from(&d.save_dir);
     std::fs::create_dir_all(&dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
 
@@ -778,7 +847,7 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
     let fresh = segs.is_empty();
     if fresh {
         eng.emit_progress(&ProgressEvent { id, downloaded: 0, size, speed: 0.0, eta: None, pieces: vec![], phase: "Connecting".into() });
-        let p = probe(&probe_client, &d.url, &job.cancel).await?;
+        let p = probe(&probe_client, &d.url, &ask, &job.cancel).await?;
         size = p.size;
         resumable = p.resumable;
         url = p.final_url.clone();
@@ -853,12 +922,14 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
     };
 
     let conns = if resumable { d.connections.max(1) as usize } else { 1 };
+    // A form POST that redirected to the file is a plain GET of that address from here on.
+    let piece_ask = if url == d.url { ask.clone() } else { Ask::default() };
     let mut last_err: Option<anyhow::Error> = None;
     for _round in 0..3 {
         let mut handles = Vec::new();
         for _ in 0..conns {
             let client = make_client(&headers)?; // one client each, so each piece gets its own connection
-            handles.push(tauri::async_runtime::spawn(worker(sh.clone(), client, url.clone(), resumable, job.clone())));
+            handles.push(tauri::async_runtime::spawn(worker(sh.clone(), client, url.clone(), piece_ask.clone(), resumable, job.clone())));
         }
         for h in handles {
             match h.await {
