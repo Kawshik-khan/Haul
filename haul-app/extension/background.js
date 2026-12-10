@@ -36,6 +36,9 @@ async function cookieHeader(url) {
 }
 
 async function sendToHaul(info) {
+  if (isBlockedSite(info.url) || (info.kind === 'video' && isBlockedSite(info.referrer || ''))) {
+    return { ok: false, error: 'Haul does not download from this site' };
+  }
   const { token } = await settings();
   if (!token) {
     await chrome.action.setBadgeText({ text: '!' });
@@ -62,6 +65,16 @@ async function sendToHaul(info) {
   if (!r.ok) await chrome.action.setBadgeBackgroundColor({ color: '#B3330A' });
   return r;
 }
+
+// Tabs opened before an install or reload don't get the video button by themselves.
+async function injectOpenTabs() {
+  const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).catch(() => []);
+  for (const t of tabs) {
+    if (isBlockedSite(t.url || '')) continue;
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['content.js'] }).catch(() => {});
+  }
+}
+chrome.runtime.onInstalled.addListener((d) => { if (d.reason === 'install' || d.reason === 'update') injectOpenTabs(); });
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
@@ -359,6 +372,9 @@ chrome.webRequest.onBeforeRequest.addListener((d) => {
 chrome.tabs.onRemoved.addListener((tabId) => { queue.delete(tabId); chrome.storage.session.remove(key(tabId)).catch(() => {}); });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  // Chrome stops an idle service worker after 30 s, which would drop a slow yt-dlp read
+  // half way. Any extension API call resets that timer.
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
   (async () => {
     if (msg.type === 'pair') {
       const r = await call('/v1/ping', null, msg.token.trim());
@@ -392,7 +408,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.type === 'unpair') {
       await chrome.storage.local.set({ token: '' });
       reply({ ok: true });
-    }
-  })();
+    } else reply({ ok: false, error: 'Unknown request' });
+  })().catch((e) => reply({ ok: false, error: String(e?.message || e) })).finally(() => clearInterval(keepAlive));
   return true;
 });

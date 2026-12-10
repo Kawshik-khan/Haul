@@ -23,7 +23,7 @@ function drawRide(host, o) {
   const pct = Math.max(0, Math.min(100, o.pct));
   if (look === 'pieces') {
     host.dataset.key = 'pieces';
-    host.innerHTML = `<div class="pieces" role="progressbar" aria-label="${o.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}">${
+    host.innerHTML = `<div class="pieces" role="progressbar" aria-label="${String(o.label ?? "").replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}">${
       Array.from({ length: 12 }, (_, i) => `<i><b style="width:${Math.max(0, Math.min(1, pct / 100 * 12 - i)) * 100}%"></b></i>`).join('')}</div>`;
     return;
   }

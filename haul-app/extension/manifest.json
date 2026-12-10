@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Haul",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "description": "Send links, videos and browser downloads to the Haul download manager.",
   "permissions": [
     "contextMenus",
@@ -40,7 +40,9 @@
       "js": [
         "content.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_origin_as_fallback": true
     }
   ]
 }

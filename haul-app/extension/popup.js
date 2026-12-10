@@ -98,6 +98,7 @@ const DL_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 const SENT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
 
 function renderTab() {
+  if (tab && isBlockedSite(tab.url || '')) scan.video = null;
   const isWeb = tab && /^https?:/.test(tab.url || '');
   $('#site').textContent = isWeb ? host : 'Haul';
   const parts = [];

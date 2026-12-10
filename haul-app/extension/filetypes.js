@@ -20,3 +20,8 @@ function fileTypeTest(list) {
     return m ? re.test(m[1].toLowerCase()) : null; // null: the name has no extension
   };
 }
+
+// Sites Haul will not take downloads from. Empty in the developer build; the Chrome Web Store
+// build (store/chrome/pack.py) fills it in, because the store does not allow YouTube downloaders.
+const BLOCKED_SITES = null;
+const isBlockedSite = (u) => { try { return !!BLOCKED_SITES && BLOCKED_SITES.test(new URL(u).hostname); } catch { return false; } };
