@@ -1,0 +1,38 @@
+# Render Blueprint for the Haul license server (license-server/).
+# New > Blueprint in the Render dashboard, pick this repo. Then, before the first deploy works,
+# add three Secret Files on the service (Environment > Secret Files):
+#   signing.key, pepper.key, admin.hash   (from license-server/secrets on your PC)
+# See license-server/README.md, "Deploy on Render".
+services:
+  - type: web
+    name: haul-license
+    runtime: docker
+    rootDir: license-server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # a persistent disk needs a paid plan; free services lose the database on every restart
+    plan: starter
+    region: singapore
+    healthCheckPath: /health
+    # only these folders trigger a redeploy
+    buildFilter:
+      paths:
+        - license-server/**
+    disk:
+      name: license-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: HAUL_SECRETS_DIR
+        value: /etc/secrets
+      - key: HAUL_LICENSE_DB
+        value: /var/data/license.db
+      - key: HAUL_LICENSE_BIND
+        value: 0.0.0.0:10000
+      # Render's proxy is in front: take the client IP from X-Forwarded-For (for the rate limits).
+      # After the first deploy, check /admin/api/me: "client_ip" must be your own public IP.
+      # If it shows a proxy address instead, raise TRUST_PROXY_HOPS to 2.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: TRUST_PROXY_HOPS
+        value: "1"

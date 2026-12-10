@@ -1,0 +1,8 @@
+target
+secrets
+*.db
+*.db-wal
+*.db-shm
+README.md
+Dockerfile
+.dockerignore

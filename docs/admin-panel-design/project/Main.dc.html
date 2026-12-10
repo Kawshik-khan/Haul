@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haul admin: license keys</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#D5D9DF}
+a{color:#1747D1}a:hover{color:#0F3399}
+.kt{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.kt th{font-size:12px;font-weight:700;color:#3D4148;text-align:left;padding:10px 14px;border-bottom:1px solid rgba(21,23,28,0.12)}
+.kt td{padding:12px 14px;border-bottom:1px solid rgba(21,23,28,0.08);vertical-align:middle}
+.kt tbody tr:last-child td{border-bottom:0}
+.kt tbody tr:hover td{background:rgba(255,255,255,0.55)}
+input:focus,select:focus{outline:2px solid #1F5EFF;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; font-family: Manrope, system-ui, sans-serif; color: #15171C; background: #D5D9DF">
+
+  <aside style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 20px 14px; border-radius: 24px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 8px 24px rgba(20,30,60,0.08); display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 6px">
+      <div style="width: 40px; height: 40px; border-radius: 12px; background: #1F5EFF; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"></path><path d="M12 4l7 11h-7"></path><path d="M3 19h18l-2 2H5z"></path></svg>
+      </div>
+      <div style="display: flex; flex-direction: column">
+        <strong style="font-size: 17px; font-weight: 800">Haul</strong>
+        <span style="font-size: 12px; color: #3D4148">License admin</span>
+      </div>
+    </div>
+    <nav aria-label="Admin" style="display: flex; flex-direction: column; gap: 4px">
+      <a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 999px; background: #15171C; color: #FFFFFF; font-weight: 700; text-decoration: none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9"></path><path d="M17 6l3 3"></path></svg>License keys</a>
+      <a href="Security.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 999px; color: #15171C; font-weight: 600; text-decoration: none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg>Security &amp; audit</a>
+    </nav>
+    <div style="margin-top: 8px; padding: 14px; border-radius: 18px; background: rgba(255,255,255,0.6); display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+      <span style="display: flex; align-items: center; gap: 8px; font-weight: 700"><span style="width: 8px; height: 8px; border-radius: 50%; background: #157A3C"></span>Server online</span>
+      <span style="color: #3D4148; font-family: 'JetBrains Mono', monospace; font-size: 12px">license.haul.app</span>
+      <span style="color: #3D4148">Signing key 885e…f64b</span>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+      <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.02em">License keys</h1>
+        <p style="margin: 0; color: #3D4148; font-size: 15px">Make one key for each buyer. Haul keeps only the key's hash, so you see a key once, right after you make it.</p>
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.9); flex: 0 1 300px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3D4148" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search licenses</span>
+        <input placeholder="Search buyer, order or lic_ id" style="border: 0; background: transparent; font: inherit; font-size: 14px; width: 100%; outline: none">
+      </label>
+    </header>
+
+    <section aria-label="Totals" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px">
+      <div style="padding: 16px 18px; border-radius: 20px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #3D4148; font-weight: 600">Keys made</span><strong style="font-size: 28px; font-weight: 800">1,248</strong></div>
+      <div style="padding: 16px 18px; border-radius: 20px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #3D4148; font-weight: 600">Activated</span><strong style="font-size: 28px; font-weight: 800">1,102</strong></div>
+      <div style="padding: 16px 18px; border-radius: 20px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #3D4148; font-weight: 600">Not used yet</span><strong style="font-size: 28px; font-weight: 800">131</strong></div>
+      <div style="padding: 16px 18px; border-radius: 20px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #3D4148; font-weight: 600">Revoked</span><strong style="font-size: 28px; font-weight: 800">15</strong></div>
+      <div style="padding: 16px 18px; border-radius: 20px; background: #15171C; color: #FFFFFF; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #B4B9C2; font-weight: 600">Trials running</span><strong style="font-size: 28px; font-weight: 800">342</strong></div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+      <form style="flex: 1 1 360px; box-sizing: border-box; padding: 22px; border-radius: 24px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 8px 24px rgba(20,30,60,0.08); display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-size: 19px; font-weight: 800">Make a key</h2>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Buyer or order
+          <input placeholder="e.g. rahim@example.com · order 1042" style="height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-weight: 500; font-size: 14px">
+        </label>
+        <div style="display: flex; flex-wrap: wrap; gap: 14px">
+          <label style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Plan
+            <select style="height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-weight: 500; font-size: 14px"><option>Lifetime</option><option>1 year</option></select>
+          </label>
+          <label style="flex: 0 1 120px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">How many keys
+            <input type="number" min="1" max="500" value="{{count}}" onInput="{{setCount}}" style="height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-weight: 500; font-size: 14px">
+          </label>
+        </div>
+        <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="font-size: 13px; font-weight: 700; padding: 0; margin-bottom: 8px">PCs per key</legend>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <sc-for list="{{deviceOpts}}" as="d" hint-placeholder-count="4">
+              <button type="button" onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="{{d.style}}">{{d.label}}</button>
+            </sc-for>
+          </div>
+        </fieldset>
+        <button type="button" onClick="{{generate}}" style="height: 48px; border: 0; border-radius: 999px; background: #1F5EFF; color: #FFFFFF; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer">Make {{countLabel}}</button>
+      </form>
+
+      <section aria-live="polite" style="flex: 1 1 420px; box-sizing: border-box; padding: 22px; border-radius: 24px; background: #15171C; color: #FFFFFF; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+        <sc-if value="{{made}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+            <h2 style="margin: 0; font-size: 19px; font-weight: 800">{{madeTitle}}</h2>
+            <span style="padding: 4px 10px; border-radius: 999px; background: #FFD56B; color: #15171C; font-size: 12px; font-weight: 800">Shown once: copy now</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{keys}}" as="k" hint-placeholder-count="1">
+              <div style="padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 4px">
+                <code style="font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere">{{k.key}}</code>
+                <span style="font-size: 12px; color: #B4B9C2">{{k.meta}}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap">
+            <button type="button" style="height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #FFFFFF; color: #15171C; font: inherit; font-weight: 800; cursor: pointer">Copy key</button>
+            <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: transparent; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">Copy message for buyer</button>
+            <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: transparent; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">Save as .txt</button>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: #B4B9C2">Once you leave this page the key can't be shown again. If a buyer loses it, revoke it and make a new one.</p>
+        </sc-if>
+        <sc-if value="{{notMade}}" hint-placeholder-val="{{ false }}">
+          <div style="flex: 1; min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B4B9C2" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9"></path><path d="M17 6l3 3"></path></svg>
+            <strong style="font-size: 16px">The new key shows here</strong>
+            <span style="font-size: 13px; color: #B4B9C2; max-width: 300px">Fill in the buyer and press Make. You'll see the key once, to send it.</span>
+          </div>
+        </sc-if>
+      </section>
+    </div>
+
+    <section style="padding: 18px; border-radius: 24px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 8px 24px rgba(20,30,60,0.08); display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <h2 style="margin: 0 8px 0 4px; font-size: 19px; font-weight: 800">All licenses</h2>
+        <div role="group" aria-label="Show" style="display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto">
+          <button type="button" aria-pressed="true" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #15171C; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700">All 1,248</button>
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.9); background: rgba(255,255,255,0.7); font: inherit; font-size: 13px; font-weight: 700">Active 1,102</button>
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.9); background: rgba(255,255,255,0.7); font: inherit; font-size: 13px; font-weight: 700">Not used 131</button>
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.9); background: rgba(255,255,255,0.7); font: inherit; font-size: 13px; font-weight: 700">Revoked 15</button>
+        </div>
+        <button type="button" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.9); background: rgba(255,255,255,0.7); font: inherit; font-size: 13px; font-weight: 700">Export CSV</button>
+      </div>
+      <div style="overflow-x: auto">
+        <table class="kt" style="min-width: 820px">
+          <thead><tr>
+            <th scope="col" style="width: 16%">License</th>
+            <th scope="col" style="width: 24%">Buyer / order</th>
+            <th scope="col" style="width: 10%">Plan</th>
+            <th scope="col" style="width: 10%">PCs</th>
+            <th scope="col" style="width: 11%">Status</th>
+            <th scope="col" style="width: 12%">Last check-in</th>
+            <th scope="col" style="width: 17%; text-align: right">Actions</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row" style="text-align: left; font-weight: 500"><div style="display: flex; flex-direction: column"><a href="KeyDetail.dc.html" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px">lic_1248</a><span style="font-size: 12px; color: #3D4148">Made 10 Dec</span></div></th>
+              <td>tanvir@example.com · 1041</td><td>Lifetime</td><td>0 / 1</td>
+              <td><span style="padding: 4px 10px; border-radius: 999px; background: rgba(21,23,28,0.08); font-size: 12px; font-weight: 700; color: #3D4148">Not used</span></td>
+              <td style="color: #3D4148">–</td>
+              <td style="text-align: right"><div style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700; color: #B3330A">Revoke</button></div></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; font-weight: 500"><div style="display: flex; flex-direction: column"><a href="KeyDetail.dc.html" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px">lic_1243</a><span style="font-size: 12px; color: #3D4148">Made 9 Dec</span></div></th>
+              <td>nadia@example.com · 1037</td><td>Lifetime</td><td>2 / 2</td>
+              <td><span style="padding: 4px 10px; border-radius: 999px; background: rgba(21,122,60,0.12); font-size: 12px; font-weight: 700; color: #11612F">Active</span></td>
+              <td style="color: #3D4148">2 h ago</td>
+              <td style="text-align: right"><div style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700">Free PCs</button><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700; color: #B3330A">Revoke</button></div></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; font-weight: 500"><div style="display: flex; flex-direction: column"><a href="KeyDetail.dc.html" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px">lic_1239</a><span style="font-size: 12px; color: #3D4148">Made 8 Dec</span></div></th>
+              <td>shop-reseller · batch 12</td><td>1 year</td><td>1 / 1</td>
+              <td><span style="padding: 4px 10px; border-radius: 999px; background: rgba(21,122,60,0.12); font-size: 12px; font-weight: 700; color: #11612F">Active</span></td>
+              <td style="color: #3D4148">Yesterday</td>
+              <td style="text-align: right"><div style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700">Free PCs</button><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700; color: #B3330A">Revoke</button></div></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; font-weight: 500"><div style="display: flex; flex-direction: column"><a href="KeyDetail.dc.html" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px">lic_1231</a><span style="font-size: 12px; color: #3D4148">Made 6 Dec</span></div></th>
+              <td>karim@example.com · 1029</td><td>Lifetime</td><td>1 / 1</td>
+              <td><span style="padding: 4px 10px; border-radius: 999px; background: rgba(179,51,10,0.12); font-size: 12px; font-weight: 700; color: #9A2C08">Revoked</span></td>
+              <td style="color: #3D4148">5 Dec</td>
+              <td style="text-align: right"><div style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700">Replace key</button></div></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; font-weight: 500"><div style="display: flex; flex-direction: column"><a href="KeyDetail.dc.html" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px">lic_1226</a><span style="font-size: 12px; color: #3D4148">Made 4 Dec</span></div></th>
+              <td>office-dhaka · order 1022</td><td>Lifetime</td><td>3 / 5</td>
+              <td><span style="padding: 4px 10px; border-radius: 999px; background: rgba(21,122,60,0.12); font-size: 12px; font-weight: 700; color: #11612F">Active</span></td>
+              <td style="color: #3D4148">10 min ago</td>
+              <td style="text-align: right"><div style="display: flex; gap: 6px; justify-content: flex-end"><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700">Free PCs</button><button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(21,23,28,0.14); background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700; color: #B3330A">Revoke</button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: #3D4148; padding: 0 4px">
+        <span>Showing 5 of 1,248</span>
+        <button type="button" style="height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.9); background: rgba(255,255,255,0.7); font: inherit; font-size: 13px; font-weight: 700; color: #15171C">Show more</button>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1280}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { made: true, devices: 1, count: 1 }; }
+  renderVals() {
+    const sample = ['HAUL-DT0DX-S2GS7-EBGP3-98XD7-KD41R-W8016', 'HAUL-C43DQ-ES52H-D3HWF-KVCPD-ZQKNK-A4QZW', 'HAUL-7MKQ2-RV0TB-HJ8XS-4NWCE-PZ6GA-91YDF', 'HAUL-QX3N8-KD2WM-5TAVH-RJ0BC-7EYPS-G4MZ1', 'HAUL-B8FZ0-WN6QP-YC3KT-M2HXD-SV9RE-0JA7K'];
+    const n = Math.max(1, Math.min(500, Number(this.state.count) || 1));
+    const dev = this.state.devices;
+    const keys = sample.slice(0, Math.min(n, 3)).map((key, i) => ({ key, meta: 'lic_' + (1249 + i) + ' · Lifetime · ' + dev + (dev > 1 ? ' PCs' : ' PC') + ' · rahim@example.com · order 1042' }));
+    const pill = (on) => 'min-width: 52px; height: 40px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; ' + (on ? 'background: #15171C; color: #FFFFFF; border: 1px solid #15171C' : 'background: #FFFFFF; color: #15171C; border: 1px solid rgba(21,23,28,0.14)');
+    return {
+      made: this.state.made, notMade: !this.state.made,
+      keys,
+      madeTitle: n > 1 ? n + ' new keys' + (n > 3 ? ' (first 3 shown, all in the .txt)' : '') : 'New key',
+      count: this.state.count,
+      countLabel: n > 1 ? n + ' keys' : 'key',
+      setCount: (e) => this.setState({ count: e.target.value }),
+      generate: () => this.setState({ made: true }),
+      deviceOpts: [1, 2, 3, 5].map((d) => ({ label: String(d), on: dev === d, style: pill(dev === d), pick: () => this.setState({ devices: d, made: false }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>
