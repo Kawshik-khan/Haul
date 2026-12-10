@@ -181,6 +181,20 @@ impl Db {
         Ok(())
     }
 
+    /// A download that turned out to be another kind (a web link that served a .torrent file).
+    pub fn set_kind(&self, id: i64, kind: &str, save_dir: &str, file_name: &str) -> Result<()> {
+        self.c().execute(
+            "UPDATE downloads SET kind=?2, save_dir=?3, file_name=?4 WHERE id=?1",
+            params![id, kind, save_dir, file_name],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_headers(&self, id: i64, headers: &str) -> Result<()> {
+        self.c().execute("UPDATE downloads SET headers=?2 WHERE id=?1", params![id, headers])?;
+        Ok(())
+    }
+
     pub fn set_speed_limit(&self, id: i64, bps: i64) -> Result<()> {
         self.c().execute("UPDATE downloads SET speed_limit=?2 WHERE id=?1", params![id, bps])?;
         Ok(())

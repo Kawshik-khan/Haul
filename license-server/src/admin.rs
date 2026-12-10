@@ -168,6 +168,8 @@ pub fn router() -> Router<Arc<App>> {
         .route("/admin/api/keys", post(make_keys))
         .route("/admin/api/licenses/:id", get(license))
         .route("/admin/api/licenses/:id/:action", post(license_action))
+        .route("/admin/api/requests", get(requests))
+        .route("/admin/api/requests/:id/:action", post(request_action))
         .route("/admin/api/security", get(security))
         .route("/admin/api/audit.csv", get(audit_csv))
 }
@@ -221,7 +223,7 @@ async fn overview(State(app): State<Arc<App>>, h: HeaderMap) -> Response {
         return r;
     }
     match app.store.totals() {
-        Ok(t) => ok(json!({"ok": true, "totals": t})),
+        Ok(t) => ok(json!({"ok": true, "totals": t, "new_requests": app.store.count_requests("new")})),
         Err(e) => server_error(e),
     }
 }
@@ -400,6 +402,72 @@ async fn license_action(
     match res {
         Ok(v) => ok(v),
         Err(e) => server_error(e),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct ReqQ {
+    status: Option<String>,
+}
+
+async fn requests(State(app): State<Arc<App>>, h: HeaderMap, Query(q): Query<ReqQ>) -> Response {
+    if let Err(r) = guard(&app, &h, false) {
+        return r;
+    }
+    let st = &app.store;
+    match st.requests(q.status.as_deref().unwrap_or("new"), 200) {
+        Ok(rows) => ok(json!({"ok": true, "rows": rows,
+            "counts": {"new": st.count_requests("new"), "done": st.count_requests("done"), "rejected": st.count_requests("rejected")}})),
+        Err(e) => server_error(e),
+    }
+}
+
+/// `make`: a 1-year, 1-PC key for the buyer, the request marked done. The key is
+/// returned once, with the buyer's email, so the panel can open a ready email.
+/// `reject`: payment not found. `reopen`: undo a reject.
+async fn request_action(State(app): State<Arc<App>>, h: HeaderMap, Path((id, action)): Path<(i64, String)>) -> Response {
+    if let Err(r) = guard(&app, &h, true) {
+        return r;
+    }
+    let req = match app.store.request(id) {
+        Ok(Some(r)) => r,
+        Ok(None) => return err(StatusCode::NOT_FOUND, "No such request."),
+        Err(e) => return server_error(e),
+    };
+    match action.as_str() {
+        "make" => {
+            if req.status != "new" {
+                return err(StatusCode::CONFLICT, "This request was already handled.");
+            }
+            // claim the request first, so a double click can't make two keys
+            match app.store.close_request(id, "done", None) {
+                Ok(true) => {}
+                Ok(false) => return err(StatusCode::CONFLICT, "This request was already handled."),
+                Err(e) => return server_error(e),
+            }
+            let order = format!("{} · {} {}", req.email, req.payment, req.trx_id);
+            let made = match keys::issue(&app.store, &app.pepper, "1year", 1, Some(&order), 1) {
+                Ok(m) => m,
+                Err(e) => {
+                    let _ = app.store.reopen_after_failure(id);
+                    return server_error(e);
+                }
+            };
+            let (k, kid) = &made[0];
+            let _ = app.store.set_request_key(id, *kid);
+            app.store.audit("key_made", Some(*kid), None, "admin");
+            ok(json!({"ok": true, "email": req.email, "order": order,
+                      "keys": [{"key": k, "lid": format!("lic_{kid}"), "id": kid}]}))
+        }
+        "reject" => match app.store.close_request(id, "rejected", None) {
+            Ok(done) => ok(json!({"ok": done})),
+            Err(e) => server_error(e),
+        },
+        "reopen" => match app.store.reopen_request(id) {
+            Ok(done) => ok(json!({"ok": done})),
+            Err(e) => server_error(e),
+        },
+        _ => err(StatusCode::NOT_FOUND, "Unknown action."),
     }
 }
 

@@ -73,7 +73,20 @@ impl Store {
                device_hash TEXT,
                ip_hash TEXT);
              CREATE INDEX IF NOT EXISTS audit_dev ON audit_log(device_hash, event, at);
-             CREATE INDEX IF NOT EXISTS audit_at ON audit_log(event, at);",
+             CREATE INDEX IF NOT EXISTS audit_at ON audit_log(event, at);
+             CREATE TABLE IF NOT EXISTS key_requests(
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               at INTEGER NOT NULL,
+               email TEXT NOT NULL,
+               payment TEXT NOT NULL,                       -- bkash | nagad | other
+               trx_id TEXT NOT NULL,
+               sender TEXT,
+               note TEXT,
+               device_hash TEXT,
+               status TEXT NOT NULL DEFAULT 'new',          -- new | done | rejected
+               key_id INTEGER,
+               handled_at INTEGER);
+             CREATE INDEX IF NOT EXISTS req_status ON key_requests(status, id);",
         )?;
         // added with the 1-year plan: databases from before get the column
         let has: bool = c.prepare("SELECT 1 FROM pragma_table_info('license_keys') WHERE name='expires_at'")?.exists([])?;
@@ -270,6 +283,46 @@ pub struct AuditRow {
     pub key_id: Option<i64>,
     pub device_hash: Option<String>,
     pub ip_hash: Option<String>,
+}
+
+pub struct NewRequest {
+    pub email: String,
+    pub payment: String,
+    pub trx_id: String,
+    pub sender: Option<String>,
+    pub note: Option<String>,
+    pub device_hash: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct RequestRow {
+    pub id: i64,
+    pub at: i64,
+    pub email: String,
+    pub payment: String,
+    pub trx_id: String,
+    pub sender: Option<String>,
+    pub note: Option<String>,
+    pub device_hash: Option<String>,
+    pub status: String,
+    pub key_id: Option<i64>,
+    pub handled_at: Option<i64>,
+}
+
+fn request_row(r: &rusqlite::Row) -> rusqlite::Result<RequestRow> {
+    Ok(RequestRow {
+        id: r.get(0)?,
+        at: r.get(1)?,
+        email: r.get(2)?,
+        payment: r.get(3)?,
+        trx_id: r.get(4)?,
+        sender: r.get(5)?,
+        note: r.get(6)?,
+        device_hash: r.get(7)?,
+        status: r.get(8)?,
+        key_id: r.get(9)?,
+        handled_at: r.get(10)?,
+    })
 }
 
 const LICENSE_SELECT: &str = "SELECT k.id, k.order_ref, k.plan, k.max_devices,
@@ -470,6 +523,85 @@ impl Store {
     pub fn set_expires(&self, id: i64, expires_at: Option<i64>) -> Result<()> {
         self.c().execute("UPDATE license_keys SET expires_at=?2 WHERE id=?1", params![id, expires_at])?;
         Ok(())
+    }
+
+    // ---------- key requests: a buyer paid and asks for a key from the app ----------
+
+    pub fn add_request(&self, r: &NewRequest) -> Result<i64> {
+        let c = self.c();
+        c.execute(
+            "INSERT INTO key_requests(at, email, payment, trx_id, sender, note, device_hash) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![now(), r.email, r.payment, r.trx_id, r.sender, r.note, r.device_hash],
+        )?;
+        Ok(c.last_insert_rowid())
+    }
+
+    /// Requests from this PC since `since`, so one PC can't flood the list.
+    pub fn requests_from(&self, device: &str, since: i64) -> i64 {
+        self.c()
+            .query_row("SELECT COUNT(*) FROM key_requests WHERE device_hash=?1 AND at>=?2", params![device, since], |r| r.get(0))
+            .unwrap_or(0)
+    }
+
+    /// A request with this transaction id that is still open or already got a key.
+    pub fn trx_seen(&self, trx_id: &str) -> bool {
+        self.c()
+            .query_row("SELECT 1 FROM key_requests WHERE trx_id=?1 COLLATE NOCASE AND status!='rejected'", [trx_id], |_| Ok(()))
+            .optional()
+            .ok()
+            .flatten()
+            .is_some()
+    }
+
+    /// `status`: new | done | rejected | all. Newest first.
+    pub fn requests(&self, status: &str, limit: i64) -> Result<Vec<RequestRow>> {
+        let c = self.c();
+        let wh = if matches!(status, "new" | "done" | "rejected") { "WHERE status=?1" } else { "WHERE ?1=?1" };
+        let mut st = c.prepare(&format!(
+            "SELECT id, at, email, payment, trx_id, sender, note, device_hash, status, key_id, handled_at FROM key_requests {wh}
+             ORDER BY id DESC LIMIT {}",
+            limit.clamp(1, 500)
+        ))?;
+        let v = st.query_map([status], request_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
+
+    pub fn request(&self, id: i64) -> Result<Option<RequestRow>> {
+        Ok(self
+            .c()
+            .query_row(
+                "SELECT id, at, email, payment, trx_id, sender, note, device_hash, status, key_id, handled_at FROM key_requests WHERE id=?1",
+                [id],
+                request_row,
+            )
+            .optional()?)
+    }
+
+    pub fn count_requests(&self, status: &str) -> i64 {
+        self.c().query_row("SELECT COUNT(*) FROM key_requests WHERE status=?1", [status], |r| r.get(0)).unwrap_or(0)
+    }
+
+    /// Marks a request handled. Only an open request changes, so two clicks can't make two keys.
+    pub fn close_request(&self, id: i64, status: &str, key_id: Option<i64>) -> Result<bool> {
+        Ok(self.c().execute(
+            "UPDATE key_requests SET status=?2, key_id=?3, handled_at=?4 WHERE id=?1 AND status='new'",
+            params![id, status, key_id, now()],
+        )? > 0)
+    }
+
+    pub fn set_request_key(&self, id: i64, key_id: i64) -> Result<()> {
+        self.c().execute("UPDATE key_requests SET key_id=?2 WHERE id=?1", params![id, key_id])?;
+        Ok(())
+    }
+
+    /// Making the key failed after the request was claimed: put it back in the list.
+    pub fn reopen_after_failure(&self, id: i64) -> Result<()> {
+        self.c().execute("UPDATE key_requests SET status='new', handled_at=NULL WHERE id=?1 AND key_id IS NULL", [id])?;
+        Ok(())
+    }
+
+    pub fn reopen_request(&self, id: i64) -> Result<bool> {
+        Ok(self.c().execute("UPDATE key_requests SET status='new', handled_at=NULL WHERE id=?1 AND status='rejected'", [id])? > 0)
     }
 
     pub fn free_device(&self, id: i64, device: &str) -> Result<bool> {

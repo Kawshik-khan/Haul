@@ -102,6 +102,11 @@ async fn add(State(eng): State<Arc<Engine>>, h: HeaderMap, Json(req): Json<Brows
     if !(req.url.starts_with("http://") || req.url.starts_with("https://") || req.url.starts_with("magnet:")) {
         return with_cors((StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": "bad link"}))).into_response(), origin);
     }
+    if !eng.license.unlocked() {
+        // the main window shows the activation screen
+        show_window(&eng);
+        return with_cors((StatusCode::FORBIDDEN, Json(serde_json::json!({"ok": false, "error": "locked"}))).into_response(), origin);
+    }
     // Its own download window, as IDM does, not the main window.
     crate::open_save_window(&eng.app, req);
     with_cors(Json(serde_json::json!({"ok": true})).into_response(), origin)

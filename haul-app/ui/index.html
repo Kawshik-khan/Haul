@@ -13,6 +13,7 @@
     <nav id="cats" class="cats"></nav>
     <div class="side-foot">
       <div class="total" aria-live="polite"><span class="muted">Speed now</span><strong id="totalSpeed">0 B/s</strong></div>
+      <button class="lic-chip" id="licChip" type="button" hidden></button>
       <button class="btn ghost wide" id="openSettings">Settings</button>
     </div>
   </aside>
@@ -21,6 +22,7 @@
     <form class="paste card" id="pasteForm" autocomplete="off">
       <label class="sr" for="pasteInput">Link to download</label>
       <input id="pasteInput" placeholder="Paste any link: web, magnet, GitHub, Hugging Face, Drive, video page…" spellcheck="false">
+      <button class="btn ghost" type="button" id="openTorrent" title="Download from a .torrent file on this computer">Open .torrent</button>
       <button class="btn primary" type="submit">Add</button>
     </form>
 
@@ -40,13 +42,14 @@
 
 <!-- Save window (also opened by the browser extension) -->
 <div class="dialog" id="addDlg" role="dialog" aria-modal="true" aria-labelledby="addTitle" hidden>
-  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="addTitle">Save this download</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <header class="dlg-head"><h2 id="addTitle">Save this download</h2><button class="x" data-close aria-label="Close">✕</button></header>
   <div class="dlg-body">
     <div class="card pad stack">
       <label class="field"><span>Link</span><input id="addUrl" spellcheck="false"></label>
       <div class="src" id="addSource"></div>
       <div id="addChoices" class="choices" hidden></div>
       <div id="addVideo" class="choices" hidden></div>
+      <div id="addFiles" class="choices files" hidden></div>
       <div class="row2">
         <label class="field grow"><span>Save as</span><input id="addName" spellcheck="false" placeholder="Name from the server"></label>
       </div>
@@ -58,6 +61,7 @@
         <label class="field" style="width:150px"><span>Connections</span><input id="addConns" type="number" min="1" max="32"></label>
         <label class="field grow"><span>Checksum, if you have one</span><input id="addSum" spellcheck="false" placeholder="sha256:… (found automatically when the site publishes one)"></label>
       </div>
+      <label class="field" id="addPassField" hidden><span>SFTP password (leave empty to sign in with your SSH key)</span><input id="addPass" type="password" autocomplete="off"></label>
       <label class="field" id="addMirrorsField"><span>Mirrors: other links to the same file, one per line (optional)</span><textarea id="addMirrors" rows="2" spellcheck="false" placeholder="https://mirror.example.org/file.iso"></textarea></label>
       <div class="warn" id="addWarn" hidden></div>
     </div>
@@ -72,7 +76,7 @@
 
 <!-- Progress window -->
 <div class="dialog" id="progDlg" role="dialog" aria-modal="true" aria-labelledby="progTitle" hidden>
-  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="progTitle">Download</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <header class="dlg-head"><h2 id="progTitle">Download</h2><button class="x" data-close aria-label="Close">✕</button></header>
   <div class="dlg-body">
     <div class="tabs" role="tablist" aria-label="Download window" id="progTabs"></div>
     <div class="card pad" id="progPanel"></div>
@@ -85,9 +89,81 @@
 
 <!-- Settings -->
 <div class="dialog wide" id="setDlg" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
-  <header class="dlg-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="setTitle">Settings</h2><button class="x" data-close aria-label="Close">✕</button></header>
+  <header class="dlg-head"><h2 id="setTitle">Settings</h2><button class="x" data-close aria-label="Close">✕</button></header>
   <div class="dlg-body" id="setBody"></div>
   <footer class="dlg-foot"><span class="grow"></span><button class="btn primary" data-close>Done</button></footer>
+</div>
+
+<!-- License: shown on its own when the trial is over, from the sidebar chip otherwise -->
+<div class="lock-scrim" id="lockScrim" hidden></div>
+<div class="dialog lock" id="lockDlg" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden>
+  <header class="dlg-head"><h2 id="lockTitle">Activate Haul</h2><button class="x" id="lockClose" aria-label="Close">✕</button></header>
+  <div class="dlg-body">
+    <div class="card pad stack">
+      <p class="lock-msg" id="lockMsg"></p>
+      <!-- Step 1: price and how to buy. Step 2 (the form below) is the key input. -->
+      <div id="lockPlans" class="stack">
+        <div class="plan">
+          <div class="plan-top">
+            <div><div class="plan-name">Haul · 1 year</div><div class="muted plan-sub">One PC · every feature · free updates</div></div>
+            <div class="plan-price"><strong>100 tk</strong><span class="muted">/ year</span></div>
+          </div>
+          <ul class="plan-feats">
+            <li>Fast multi-part downloads, video and torrents</li>
+            <li>Browser extension and scheduled downloads</li>
+            <li>Your year starts the day you activate</li>
+            <li>Move the key to another PC any time</li>
+          </ul>
+        </div>
+        <div class="buy">
+          <div class="buy-title">How to buy</div>
+          <!-- Buying by WhatsApp (now): the seller takes payment and sends the key there by hand -->
+          <div id="waBuy" class="buy">
+            <div class="buy-step"><span class="num">1</span><div>Message us on WhatsApp. We tell you how to pay <strong>100 tk</strong> (bKash or Nagad).</div></div>
+            <button class="btn wa wide" type="button" id="waGo">Message us on WhatsApp</button>
+            <div class="buy-step"><span class="num">2</span><div>Pay and send us the transaction ID. We send your activation key right there.</div></div>
+            <div class="buy-step"><span class="num">3</span><div>Press <strong>I have a key</strong> below and paste it.</div></div>
+          </div>
+          <div id="payStep" class="buy" hidden>
+            <div class="buy-step"><span class="num">1</span><div>Send <strong>100 tk</strong> by bKash or Nagad (Send Money) to:</div></div>
+            <div class="contacts" id="lockPay"></div>
+          </div>
+          <!-- Buying by email form (later): needs /v1/key-request on the license server -->
+          <div id="reqBox" class="buy" hidden>
+          <div class="buy-step"><span class="num">2</span><div>Tell us your email and the transaction ID. We email your activation key, usually within a few hours.</div></div>
+          <form id="reqForm" class="req-form" autocomplete="off" novalidate>
+            <label class="field wide"><span>Your email</span><input id="reqEmail" type="email" maxlength="120" placeholder="you@example.com" required></label>
+            <label class="field"><span>Paid with</span>
+              <select id="reqPay"><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option><option value="other">Other</option></select></label>
+            <label class="field"><span>Transaction ID</span><input id="reqTrx" class="key-input" maxlength="40" spellcheck="false" placeholder="8N7A6K2QXD" required></label>
+            <label class="field wide"><span>Number you paid from <em class="muted">(optional, helps us find it)</em></span><input id="reqSender" inputmode="tel" maxlength="20" placeholder="01XXXXXXXXX"></label>
+            <div class="warn wide" id="reqErr" role="alert" hidden></div>
+            <button class="btn primary wide" id="reqGo" type="submit">Send — email me my key</button>
+          </form>
+          <div class="req-done" id="reqDone" role="status" hidden>
+            <strong>Request sent ✓</strong>
+            <span>We'll email your key to <b id="reqDoneEmail"></b>, usually within a few hours. Check your spam folder too. Then press <b>I have a key</b>.</span>
+            <button class="btn small" type="button" id="reqAgain">Send another request</button>
+          </div>
+          <div class="buy-title help-title">Payment problem or question?</div>
+          <div class="contacts" id="lockHelp"></div>
+          </div>
+        </div>
+      </div>
+      <form id="lockForm" class="stack" autocomplete="off">
+        <label class="field"><span>Activation key</span><input id="lockKey" class="key-input" spellcheck="false" maxlength="48" placeholder="HAUL-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></label>
+        <div class="warn" id="lockErr" role="alert" hidden></div>
+      </form>
+      <div id="lockActive" hidden><p class="lock-msg">This PC is activated<span id="lockPlan"></span>. To move Haul to another PC, deactivate it here first.</p></div>
+    </div>
+  </div>
+  <footer class="dlg-foot">
+    <button class="btn ghost danger" id="lockDeactivate" hidden>Deactivate this PC</button>
+    <button class="btn ghost" id="lockBack" hidden>← Prices</button>
+    <span class="grow"></span>
+    <button class="btn primary" id="lockHaveKey">I have a key</button>
+    <button class="btn primary" id="lockGo" type="submit" form="lockForm">Activate</button>
+  </footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

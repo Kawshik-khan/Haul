@@ -1,9 +1,12 @@
+mod assoc;
 mod bridge;
 mod checksum;
 mod db;
 mod engine;
+mod license;
 mod resolver;
 mod selftest;
+mod sftp;
 #[cfg(feature = "torrent")]
 mod torrent;
 mod util;
@@ -14,7 +17,7 @@ use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, State, WindowEvent,
+    AppHandle, Emitter, Manager, State, WindowEvent,
 };
 use tauri_plugin_opener::OpenerExt;
 
@@ -39,6 +42,12 @@ pub fn open_save_window(app: &AppHandle, add: bridge::BrowserAdd) {
             .maximizable(false)
             .minimizable(true)
             .always_on_top(true)
+            // the same see-through glass as the main window
+            .transparent(true)
+            .effects(tauri::utils::config::WindowEffectsConfig {
+                effects: vec![tauri::window::Effect::Acrylic],
+                ..Default::default()
+            })
             .center()
             .focused(true)
             .build();
@@ -46,6 +55,87 @@ pub fn open_save_window(app: &AppHandle, add: bridge::BrowserAdd) {
             let _ = w.set_focus();
         }
     });
+}
+
+/// .torrent files and magnet links Haul was opened with (Explorer, a browser), until the main
+/// window picks them up: at start the window may not be listening yet.
+pub struct Launch(pub Mutex<Vec<serde_json::Value>>);
+
+fn launch_items(args: &[String], cwd: &str) -> Vec<serde_json::Value> {
+    args.iter()
+        .skip(1)
+        .filter_map(|a| {
+            let a = a.trim().trim_matches('"');
+            if a.to_ascii_lowercase().starts_with("magnet:") {
+                return Some(serde_json::json!({ "url": a }));
+            }
+            if !a.to_ascii_lowercase().ends_with(".torrent") {
+                return None;
+            }
+            let p = PathBuf::from(a);
+            let p = if p.is_absolute() { p } else { PathBuf::from(cwd).join(p) };
+            p.is_file().then(|| serde_json::json!({ "torrent": p.to_string_lossy() }))
+        })
+        .collect()
+}
+
+fn queue_launch(app: &AppHandle, items: Vec<serde_json::Value>) {
+    if items.is_empty() {
+        return;
+    }
+    if let Some(l) = app.try_state::<Launch>() {
+        l.0.lock().unwrap().extend(items);
+    }
+    show_main(app);
+    let _ = app.emit_to("main", "haul-launch", ());
+}
+
+#[tauri::command]
+fn take_launch(l: State<Launch>) -> Vec<serde_json::Value> {
+    std::mem::take(&mut *l.0.lock().unwrap())
+}
+
+fn this_exe() -> Res<PathBuf> {
+    std::env::current_exe().map_err(e)
+}
+
+#[tauri::command]
+fn assoc_status() -> Res<assoc::Status> {
+    Ok(assoc::status(&assoc::Paths::user(), &this_exe()?))
+}
+
+/// The "Open .torrent files and magnet links with Haul" switch.
+#[tauri::command]
+async fn set_assoc(eng: Eng<'_>, on: bool) -> Res<assoc::Status> {
+    eng.db.set_setting("torrent_assoc", if on { "1" } else { "0" }).map_err(ea)?;
+    let exe = this_exe()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = assoc::Paths::user();
+        if on {
+            assoc::register(&p, &exe)
+        } else {
+            assoc::unregister(&p, &exe).map(|_| assoc::status(&p, &exe))
+        }
+    })
+    .await
+    .map_err(e)?
+    .map_err(ea)
+}
+
+/// Windows' Default apps page, where the user can pick Haul for .torrent and magnet.
+#[tauri::command]
+fn open_default_apps(app: AppHandle) -> Res<()> {
+    app.opener().open_url("ms-settings:defaultapps", None::<&str>).map_err(e)
+}
+
+/// Opens a contact link from the pricing page. Web, mail and phone links only,
+/// so the page can never be used to launch a local program.
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> Res<()> {
+    if !["https://", "mailto:", "tel:"].iter().any(|p| url.starts_with(p)) {
+        return Err("This link can't be opened".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(e)
 }
 
 type Eng<'a> = State<'a, Arc<Engine>>;
@@ -68,6 +158,37 @@ async fn resolve(eng: Eng<'_>, input: String) -> Res<resolver::Resolved> {
     let _ = &eng;
     let c = engine::make_client(&HashMap::new()).map_err(ea)?;
     resolver::resolve(&c, &input).await.map_err(ea)
+}
+
+/// A .torrent file on the user's computer: read it and keep Haul's own copy, for the save window.
+#[tauri::command]
+fn open_torrent_file(eng: Eng, path: String) -> Res<serde_json::Value> {
+    #[cfg(feature = "torrent")]
+    {
+        let m = torrent::import_local(&eng, &path).map_err(ea)?;
+        Ok(serde_json::json!({ "meta": m, "key": torrent::FILE_KEY }))
+    }
+    #[cfg(not(feature = "torrent"))]
+    {
+        let _ = (eng, path);
+        Err("This build has no torrent support".into())
+    }
+}
+
+/// What is inside a torrent (magnet, web .torrent, or Haul's copy), for picking files.
+#[tauri::command]
+async fn torrent_files(eng: Eng<'_>, url: String, headers: HashMap<String, String>) -> Res<serde_json::Value> {
+    #[cfg(feature = "torrent")]
+    {
+        let eng = eng.inner().clone();
+        let m = torrent::inspect(&eng, &url, &headers).await.map_err(ea)?;
+        Ok(serde_json::json!({ "meta": m, "key": torrent::FILE_KEY, "only_key": torrent::ONLY_FILES_KEY }))
+    }
+    #[cfg(not(feature = "torrent"))]
+    {
+        let _ = (eng, url, headers);
+        Err("This build has no torrent support".into())
+    }
 }
 
 #[tauri::command]
@@ -117,13 +238,21 @@ fn settings(eng: Eng) -> Res<HashMap<String, String>> {
     s.entry("ride".into()).or_insert_with(|| "boat".into());
     s.entry("trail".into()).or_insert_with(|| "scene".into());
     s.entry("close_to_tray".into()).or_insert_with(|| "1".into());
+    s.entry("http3".into()).or_insert_with(|| "1".into());
+    s.entry("torrent_assoc".into()).or_insert_with(|| "1".into());
+    s.entry("seed".into()).or_insert_with(|| "0".into());
+    s.entry("seed_ratio".into()).or_insert_with(|| "1".into());
+    s.entry("seed_hours".into()).or_insert_with(|| "24".into());
     s.insert("data_dir".into(), eng.data_dir.to_string_lossy().into_owned());
     Ok(s)
 }
 
 #[tauri::command]
 fn set_setting(eng: Eng, key: String, value: String) -> Res<()> {
-    let allowed = ["root_dir", "connections", "max_active", "auto_checksum", "ride", "trail", "close_to_tray", "theme", "browser_auto_start"];
+    let allowed = [
+        "root_dir", "connections", "max_active", "auto_checksum", "ride", "trail", "close_to_tray", "theme", "browser_auto_start",
+        "http3", "seed", "seed_ratio", "seed_hours",
+    ];
     // dir_<Category>: "Remember this path for this category" in the download window
     let remembered_dir = key.starts_with("dir_") && key.len() < 40 && key[4..].chars().all(|c| c.is_ascii_alphanumeric());
     if !allowed.contains(&key.as_str()) && !remembered_dir {
@@ -217,8 +346,64 @@ async fn peek(url: String, headers: HashMap<String, String>) -> Res<serde_json::
 }
 
 #[tauri::command]
+fn license_status(eng: Eng) -> license::Status {
+    eng.license.status()
+}
+
+#[tauri::command]
+async fn activate(eng: Eng<'_>, key: String) -> Res<license::Status> {
+    let eng = eng.inner().clone();
+    license::activate(&eng, &key).await
+}
+
+#[tauri::command]
+async fn request_key(eng: Eng<'_>, email: String, payment: String, trx_id: String, sender: String) -> Res<()> {
+    let eng = eng.inner().clone();
+    license::request_key(&eng, &email, &payment, &trx_id, &sender).await
+}
+
+#[tauri::command]
+async fn deactivate(eng: Eng<'_>) -> Res<license::Status> {
+    let eng = eng.inner().clone();
+    license::deactivate(&eng).await
+}
+
+#[tauri::command]
 fn open_main(app: AppHandle) {
     show_main(&app);
+}
+
+/// IDM-style: a download's progress window is its own window on the desktop, apart from the
+/// main window (one per download; opening it again brings the open one to the front).
+#[tauri::command]
+fn open_progress(app: AppHandle, id: i64) {
+    let label = format!("prog-{id}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+    // windows must be made off the thread that handles the request
+    tauri::async_runtime::spawn(async move {
+        let built = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?prog={id}").into()))
+            .title("Haul")
+            .inner_size(620.0, 420.0)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(true)
+            .transparent(true)
+            .effects(tauri::utils::config::WindowEffectsConfig {
+                effects: vec![tauri::window::Effect::Acrylic],
+                ..Default::default()
+            })
+            .center()
+            .focused(true)
+            .build();
+        if let Ok(w) = built {
+            let _ = w.set_focus();
+        }
+    });
 }
 
 #[tauri::command]
@@ -236,11 +421,18 @@ fn show_main(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
-        .plugin(tauri_plugin_dialog::init())
+    let mut b = tauri::Builder::default();
+    // a self-test runs beside the Haul the user has open, with its own data folder
+    if std::env::var_os("HAUL_SELFTEST").is_none() {
+        b = b.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            show_main(app);
+            queue_launch(app, launch_items(&args, &cwd));
+        }));
+    }
+    b.plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Pending(Mutex::new(HashMap::new())))
+        .manage(Launch(Mutex::new(Vec::new())))
         .setup(|app| {
             let data_dir = match std::env::var_os("HAUL_DATA_DIR") {
                 Some(d) => PathBuf::from(d),
@@ -249,7 +441,20 @@ pub fn run() {
             let eng = Engine::new(app.handle().clone(), data_dir)?;
             app.manage(eng.clone());
             tauri::async_runtime::spawn(bridge::serve(eng.clone()));
+            license::spawn(eng.clone());
             eng.kick();
+            // opened from Explorer or a browser with a .torrent file or a magnet link
+            let args: Vec<String> = std::env::args().collect();
+            let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+            app.state::<Launch>().0.lock().unwrap().extend(launch_items(&args, &cwd));
+            // keep Haul's file types pointing at this copy (it may have moved); never in a self-test
+            if std::env::var_os("HAUL_SELFTEST").is_none() && eng.setting_i64("torrent_assoc", 1) != 0 {
+                if let Ok(exe) = std::env::current_exe() {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let _ = assoc::register(&assoc::Paths::user(), &exe);
+                    });
+                }
+            }
             if let Ok(urls) = std::env::var("HAUL_SELFTEST") {
                 tauri::async_runtime::spawn(selftest::run(eng.clone(), urls));
             }
@@ -292,7 +497,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list, resolve, add, pause, resume, start_now, remove, set_speed_limit, set_after, settings, set_setting,
-            new_pairing_token, open_file, open_folder, video_probe, tools, install_tool, verify, take_pending, peek, open_main, quit
+            new_pairing_token, open_file, open_folder, video_probe, tools, install_tool, verify, take_pending, peek, open_main, open_progress, quit,
+            open_torrent_file, torrent_files, take_launch, assoc_status, set_assoc, open_default_apps, selftest::selftest_note, license_status, activate, deactivate, open_link, request_key
         ])
         .run(tauri::generate_context!())
         .expect("error while running Haul");

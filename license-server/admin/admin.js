@@ -5,7 +5,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = $('#app');
-const S = { pubkey: '', view: '', keysFilter: 'all', q: '', rows: [], total: 0, made: null, devices: 1, auditFilter: 'all' };
+const S = { pubkey: '', view: '', keysFilter: 'all', q: '', rows: [], total: 0, made: null, devices: 1, auditFilter: 'all', reqFilter: 'new', newRequests: 0 };
 
 // ---------------------------------------------------------------- server
 async function api(path, body) {
@@ -70,6 +70,7 @@ const EVENT = {
   admin_renew: ['Renewed', 'green'], activate_expired: ['Year over', 'amber'],
   admin_free_all: ['All PCs freed', 'blue'], admin_free: ['PC freed', 'blue'], admin_login: ['Admin signed in', ''],
   admin_login_fail: ['Admin sign-in failed', 'red'], admin_login_limited: ['Admin slowed down', 'amber'],
+  key_request: ['Key requested', 'blue'],
 };
 const eventChip = (e) => chip(...(EVENT[e] || [e, '']));
 const EVENT_TEXT = {
@@ -89,6 +90,7 @@ const EVENT_TEXT = {
 
 const ICON = {
   key: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9"></path><path d="M17 6l3 3"></path></svg>',
+  mail: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>',
   shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg>',
   sail: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"></path><path d="M12 4l7 11h-7"></path><path d="M3 19h18l-2 2H5z"></path></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3D4148" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>',
@@ -131,6 +133,7 @@ function shell(active, inner) {
     <aside class="side">
       ${BRAND}
       <nav class="nav" aria-label="Admin">
+        <a href="#/requests"${active === 'requests' ? ' aria-current="page"' : ''}>${ICON.mail}Key requests${S.newRequests ? `<span class="badge">${num(S.newRequests)}</span>` : ''}</a>
         <a href="#/keys"${active === 'keys' ? ' aria-current="page"' : ''}>${ICON.key}License keys</a>
         <a href="#/security"${active === 'security' ? ' aria-current="page"' : ''}>${ICON.shield}Security &amp; audit</a>
       </nav>
@@ -229,6 +232,7 @@ async function loadRows(append = false) {
 async function viewKeys() {
   const [o] = await Promise.all([api('overview'), loadRows()]);
   const t = o.totals;
+  S.newRequests = o.new_requests || 0;
   shell('keys', `
     <header class="head">
       <div><h1>License keys</h1><p class="lede">Make one key for each buyer. Haul keeps only the key's hash, so you see a key once, right after you make it.</p></div>
@@ -344,6 +348,70 @@ async function viewLicense(id) {
     <section class="card"><h2>History</h2><ol class="history">${history}</ol></section>`);
 }
 
+// ---------------------------------------------------------------- key requests
+const REQ_FILTERS = [['new', 'New'], ['done', 'Key sent'], ['rejected', 'Rejected']];
+const PAY = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', other: 'Other' };
+
+function mailtoFor(m) {
+  const subject = 'Your Haul activation key';
+  return `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(buyerMessage())}`;
+}
+
+function requestMadeCard() {
+  const m = S.made;
+  if (!m || !m.email) return '';
+  return `<section class="card dark" aria-live="polite" id="madeCard">
+    <div class="made-head"><h2>Key for ${esc(m.email)}</h2><span class="once">Shown once: send it now</span></div>
+    <div class="keys-list">${m.keys.map((k) => `<div class="keybox"><code>${esc(k.key)}</code><span>${esc([k.lid, '1 year', '1 PC', m.order].join(' · '))}</span></div>`).join('')}</div>
+    <div class="actions">
+      <a class="btn light" href="${esc(mailtoFor(m))}">Open email to buyer</a>
+      <button class="btn ghost-dark" type="button" data-act="copy-msg">Copy message</button>
+      <button class="btn ghost-dark" type="button" data-act="copy-keys">Copy key</button>
+    </div>
+    <p class="dark-note">“Open email to buyer” starts a new email in your mail app with the key already in it: check it and press Send. Once you leave this page the key can't be shown again; use Replace key on the license if needed.</p>
+  </section>`;
+}
+
+function requestRows(rows) {
+  if (!rows.length) return `<tr><td colspan="6" class="none">${S.reqFilter === 'new' ? 'No new requests. When a buyer sends the form in Haul, it shows here.' : 'Nothing here.'}</td></tr>`;
+  return rows.map((r) => {
+    let acts;
+    if (r.status === 'new') {
+      acts = `<button class="btn xs primary" type="button" data-act="req-make" data-id="${r.id}">Make key &amp; email</button>
+              <button class="btn xs red" type="button" data-act="req-reject" data-id="${r.id}">Reject</button>`;
+    } else if (r.status === 'done') {
+      acts = r.key_id ? `<a class="btn xs" href="#/license/${r.key_id}">lic_${r.key_id}</a>` : '<span class="muted">–</span>';
+    } else {
+      acts = `<button class="btn xs" type="button" data-act="req-reopen" data-id="${r.id}">Reopen</button>`;
+    }
+    return `<tr>
+      <td class="muted">${esc(when(r.at))}</td>
+      <th scope="row"><span class="sel">${esc(r.email)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ''}</th>
+      <td>${esc(PAY[r.payment] || r.payment)}<span class="sub mono sel">${esc(r.trx_id)}</span></td>
+      <td class="mono sel">${esc(r.sender || '–')}</td>
+      <td><code>${esc(shortDev(r.device_hash))}</code></td>
+      <td class="r"><div class="actions end">${acts}</div></td></tr>`;
+  }).join('');
+}
+
+async function viewRequests() {
+  const v = await api('requests?' + new URLSearchParams({ status: S.reqFilter }));
+  S.newRequests = v.counts.new;
+  shell('requests', `
+    <header class="head"><div><h1>Key requests</h1><p class="lede">Buyers who paid and sent their email from Haul. Check the payment in your bKash / Nagad app, then make the key and email it.</p></div></header>
+    ${requestMadeCard()}
+    <section class="card tight">
+      <div class="toolbar">
+        <h2>Requests</h2>
+        <div class="pills" role="group" aria-label="Show">${REQ_FILTERS.map(([k, l]) => `<button type="button" data-req="${k}" aria-pressed="${S.reqFilter === k}">${l} ${num(v.counts[k])}</button>`).join('')}</div>
+      </div>
+      <div class="scroll"><table class="t w820">
+        <thead><tr><th scope="col">Sent</th><th scope="col">Email</th><th scope="col">Payment / Trx ID</th><th scope="col">Paid from</th><th scope="col">PC</th><th scope="col" class="r">Action</th></tr></thead>
+        <tbody>${requestRows(v.rows)}</tbody>
+      </table></div>
+    </section>`);
+}
+
 // ---------------------------------------------------------------- security
 const AUDIT = [
   ['all', 'Everything', ''], ['act', 'Activations', 'activate_ok'], ['wrong', 'Wrong keys', 'activate_fail,activate_in_use'],
@@ -433,6 +501,8 @@ app.addEventListener('click', async (e) => {
   }
   const f = e.target.closest('[data-filter]');
   if (f) { S.keysFilter = f.dataset.filter; await loadRows(); refreshLicenses(); return; }
+  const rq = e.target.closest('[data-req]');
+  if (rq) { S.reqFilter = rq.dataset.req; S.made = null; await viewRequests(); return; }
   const a = e.target.closest('[data-audit]');
   if (a) { S.auditFilter = a.dataset.audit; await viewSecurity(); return; }
   const el = e.target.closest('[data-act]');
@@ -447,6 +517,20 @@ app.addEventListener('click', async (e) => {
       const url = URL.createObjectURL(new Blob([buyerMessage() + '\n'], { type: 'text/plain' }));
       const link = document.createElement('a'); link.href = url; link.download = 'haul-keys.txt'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+    }
+    if (act === 'req-make' || act === 'req-reject' || act === 'req-reopen') {
+      const ask = { 'req-make': 'Make a 1-year key for this buyer? Do this only after you found the payment in your bKash / Nagad app.',
+        'req-reject': 'Reject this request? Do this when the payment wasn’t found. You can reopen it later.' }[act];
+      if (ask && !confirm(ask)) return;
+      el.disabled = true;
+      const v = await api(`requests/${encodeURIComponent(id)}/${act.slice(4)}`, {});
+      if (act === 'req-make') {
+        S.made = { keys: v.keys, plan: '1year', devices: 1, order: v.order, email: v.email };
+        toast('Key made: email it now');
+      } else toast(act === 'req-reject' ? 'Rejected' : 'Back in New');
+      await viewRequests();
+      window.scrollTo(0, 0);
+      return;
     }
     if (CONFIRM[act]) {
       if (!confirm(CONFIRM[act])) return;
@@ -472,6 +556,7 @@ async function route() {
   if (!keepMade && !(h === '#/keys' && S.view === 'keys')) S.made = null; // a key is shown once, then gone
   try {
     if (m) { S.view = 'license'; await viewLicense(m[1]); }
+    else if (h === '#/requests') { S.view = 'requests'; await viewRequests(); }
     else if (h === '#/security') { S.view = 'security'; await viewSecurity(); }
     else { S.view = 'keys'; await viewKeys(); }
     window.scrollTo(0, 0);

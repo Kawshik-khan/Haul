@@ -19,7 +19,7 @@
         "transparent": true,
         "windowEffects": {
           "effects": [
-            "mica"
+            "acrylic"
           ]
         }
       }
@@ -45,7 +45,8 @@
     "shortDescription": "Download anything from anywhere",
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "./windows-hooks.nsh"
       }
     }
   }

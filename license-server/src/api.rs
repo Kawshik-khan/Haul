@@ -77,6 +77,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/v1/activate", post(activate))
         .route("/v1/refresh", post(refresh))
         .route("/v1/deactivate", post(deactivate))
+        .route("/v1/key-request", post(key_request))
         .merge(crate::admin::router())
         .layer(DefaultBodyLimit::max(8192))
         .with_state(app)
@@ -223,6 +224,77 @@ async fn activate(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<So
                 eprintln!("ALERT: {fails} failed activations in the last hour, possible key guessing");
             }
             fail(StatusCode::BAD_REQUEST, "invalid")
+        }
+    }
+}
+
+/// Open key requests from one PC in a day before it has to wait.
+const REQUESTS_PER_DEVICE_DAY: i64 = 5;
+
+#[derive(Deserialize)]
+struct KeyReq {
+    email: String,
+    payment: String,
+    trx_id: String,
+    sender: Option<String>,
+    note: Option<String>,
+    device_hash: Option<String>,
+}
+
+/// A plain address check: one @, a dot in the domain, no spaces or quotes.
+fn valid_email(e: &str) -> bool {
+    let Some((user, domain)) = e.split_once('@') else { return false };
+    e.len() <= 120
+        && !user.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && e.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | ',' | ';' | '\\' | '(' | ')'))
+}
+
+/// A buyer paid and sends their email and transaction id; the seller sees it in the admin panel
+/// and emails the key. Nothing here makes a key.
+async fn key_request(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, h: HeaderMap, Json(r): Json<KeyReq>) -> Response {
+    let ip = client_ip(&app, peer, &h);
+    if let Err(w) = app.limiter.check("key_request", ip, 5, Duration::from_secs(600)) {
+        return too_many(w);
+    }
+    let email = r.email.trim().to_lowercase();
+    let trx = r.trx_id.trim().to_uppercase();
+    let payment = r.payment.trim().to_lowercase();
+    let sender = r.sender.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let note = r.note.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(300).collect::<String>());
+    let device = r.device_hash.filter(|d| valid_device(d));
+    if !valid_email(&email) {
+        return fail(StatusCode::BAD_REQUEST, "bad_email");
+    }
+    if !(4..=40).contains(&trx.len()) || !trx.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return fail(StatusCode::BAD_REQUEST, "bad_trx");
+    }
+    if !matches!(payment.as_str(), "bkash" | "nagad" | "rocket" | "other") {
+        return fail(StatusCode::BAD_REQUEST, "bad_request");
+    }
+    if sender.as_ref().is_some_and(|s| s.len() > 20 || !s.bytes().all(|b| b.is_ascii_digit() || b == b'+' || b == b' ' || b == b'-')) {
+        return fail(StatusCode::BAD_REQUEST, "bad_sender");
+    }
+    if let Some(d) = &device {
+        if app.store.requests_from(d, store::now() - 86400) >= REQUESTS_PER_DEVICE_DAY {
+            return too_many(3600);
+        }
+    }
+    if app.store.trx_seen(&trx) {
+        return fail(StatusCode::CONFLICT, "trx_used");
+    }
+    let req = store::NewRequest { email, payment, trx_id: trx, sender, note, device_hash: device.clone() };
+    match app.store.add_request(&req) {
+        Ok(id) => {
+            app.store.audit("key_request", None, device.as_deref(), &ip_hash(&app, ip));
+            reply(StatusCode::OK, json!({"ok": true, "id": id}))
+        }
+        Err(e) => {
+            eprintln!("key_request: {e:#}");
+            fail(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
         }
     }
 }

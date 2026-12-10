@@ -5,8 +5,9 @@
 <title>Download File Info</title>
 <link rel="stylesheet" href="styles.css">
 <style>
-  html, body { background: #F3F4F6; height: auto; }
-  @media (prefers-color-scheme: dark) { html, body { background: #1F2229; } }
+  /* see-through like the main window: the window has an Acrylic blur behind this tint */
+  html { background: var(--win); }
+  body { background: transparent; height: auto; }
   body { overflow: hidden; }
   .win { padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
   .grid { display: grid; grid-template-columns: 78px minmax(0, 1fr) 96px; gap: 8px 10px; align-items: center; }

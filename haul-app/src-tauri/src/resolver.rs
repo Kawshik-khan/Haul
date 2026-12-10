@@ -51,6 +51,7 @@ pub fn all() -> Vec<Box<dyn Resolver>> {
         Box::new(Dropbox),
         Box::new(Ipfs),
         Box::new(Buckets),
+        Box::new(Sftp),
         Box::new(VideoSites),
         Box::new(Direct),
     ]
@@ -326,6 +327,32 @@ impl Resolver for Buckets {
                 (format!("https://storage.googleapis.com/{r}"), "Google Cloud Storage (public object)")
             };
             Ok(Resolved::http(u, src))
+        })
+    }
+}
+
+struct Sftp;
+impl Resolver for Sftp {
+    fn name(&self) -> &'static str { "SFTP" }
+    fn matches(&self, _: &str, url: Option<&Url>) -> bool {
+        url.is_some_and(|u| u.scheme() == "sftp")
+    }
+    fn resolve<'a>(&'a self, _: &'a Client, input: &'a str, url: Option<&'a Url>) -> BoxFuture<'a, Result<Resolved>> {
+        Box::pin(async move {
+            let u = url.ok_or_else(|| anyhow::anyhow!("This SFTP link can't be read"))?;
+            let name = u.path_segments().and_then(|mut s| s.next_back()).filter(|n| !n.is_empty()).map(|n| {
+                percent_encoding::percent_decode_str(n).decode_utf8_lossy().into_owned()
+            });
+            if name.is_none() {
+                bail!("The SFTP link points to a folder, not a file");
+            }
+            let who = if u.username().is_empty() { String::new() } else { format!("{}@", u.username()) };
+            Ok(Resolved {
+                kind: "sftp".into(), url: input.into(), name,
+                source: format!("SFTP from {who}{}", host(Some(u))),
+                note: Some("Signs in with your SSH key, or the password below".into()),
+                ..Default::default()
+            })
         })
     }
 }

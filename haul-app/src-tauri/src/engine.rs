@@ -57,6 +57,8 @@ pub struct Engine {
     pub db: Db,
     pub app: AppHandle,
     pub data_dir: PathBuf,
+    /// trial / activation state; when locked nothing new starts
+    pub license: crate::license::License,
     jobs: Mutex<HashMap<i64, Arc<Job>>>,
     /// latest (downloaded, size, speed) per running download, for the browser popup
     pub live: Mutex<HashMap<i64, (i64, Option<i64>, f64)>>,
@@ -135,10 +137,12 @@ impl Engine {
         if db.setting("token").is_none() {
             db.set_setting("token", &crate::bridge::new_token())?;
         }
+        let license = crate::license::License::new(&db, &data_dir);
         Ok(Arc::new(Engine {
             db,
             app,
             data_dir: data_dir.clone(),
+            license,
             jobs: Mutex::new(HashMap::new()),
             live: Mutex::new(HashMap::new()),
             #[cfg(feature = "torrent")]
@@ -167,7 +171,27 @@ impl Engine {
         self.jobs.lock().unwrap().contains_key(&id)
     }
 
+    /// Refuses when the trial is over and Haul isn't activated.
+    pub fn ensure_unlocked(&self) -> Result<()> {
+        if self.license.unlocked() {
+            return Ok(());
+        }
+        Err(anyhow!("Haul is locked: the 3-day trial has ended. Enter an activation key to keep downloading."))
+    }
+
+    /// The license just locked: pause whatever is running. Queued downloads stay queued
+    /// and start again once Haul is activated.
+    pub fn lock_down(&self) {
+        let jobs: Vec<Arc<Job>> = self.jobs.lock().unwrap().values().cloned().collect();
+        for j in jobs {
+            *j.stop.lock().unwrap() = StopReason::Pause;
+            j.cancel.cancel();
+        }
+        self.live.lock().unwrap().clear();
+    }
+
     pub fn add(self: &Arc<Self>, req: AddRequest) -> Result<AddResult> {
+        self.ensure_unlocked()?;
         let url = req.url.trim().to_string();
         if url.is_empty() {
             bail!("The link is empty");
@@ -194,20 +218,7 @@ impl Engine {
             }
         };
         // a torrent gets a folder of its own, so its files don't mix with others
-        let save_dir = if kind == "torrent" {
-            let stem = util::split_ext(&name).0;
-            let base = if stem.is_empty() || name.ends_with(".torrent") { stem } else { name.clone() };
-            let base = if base.is_empty() { "Torrent".to_string() } else { base };
-            let mut dir = PathBuf::from(&save_dir).join(&base);
-            let mut n = 2;
-            while dir.exists() {
-                dir = PathBuf::from(&save_dir).join(format!("{base} ({n})"));
-                n += 1;
-            }
-            dir.to_string_lossy().into_owned()
-        } else {
-            save_dir
-        };
+        let save_dir = if kind == "torrent" { torrent_folder(&save_dir, &name) } else { save_dir };
         let conns = req.connections.unwrap_or_else(|| self.setting_i64("connections", 8)).clamp(1, 32);
         let checksum = req.checksum.as_deref().and_then(checksum::parse_expected);
         let mut hdrs = req.headers.clone();
@@ -228,6 +239,9 @@ impl Engine {
 
     /// Start queued downloads while there is room.
     pub fn kick(self: &Arc<Self>) {
+        if !self.license.unlocked() {
+            return;
+        }
         let max = self.setting_i64("max_active", 3).max(1);
         let running = self.jobs.lock().unwrap().len() as i64;
         if running >= max {
@@ -239,6 +253,9 @@ impl Engine {
     }
 
     fn start(self: &Arc<Self>, id: i64) {
+        if !self.license.unlocked() {
+            return;
+        }
         let Ok(d) = self.db.get(id) else { return };
         let job = {
             let mut jobs = self.jobs.lock().unwrap();
@@ -255,6 +272,7 @@ impl Engine {
         tauri::async_runtime::spawn(async move {
             let res = match d.kind.as_str() {
                 "video" => crate::video::run(&me, &d, &job).await,
+                "sftp" => crate::sftp::run(&me, &d, &job).await,
                 #[cfg(feature = "torrent")]
                 "torrent" => crate::torrent::run(&me, &d, &job).await,
                 #[cfg(not(feature = "torrent"))]
@@ -297,6 +315,7 @@ impl Engine {
     }
 
     pub fn resume(self: &Arc<Self>, id: i64) -> Result<()> {
+        self.ensure_unlocked()?;
         let d = self.db.get(id)?;
         if matches!(d.status.as_str(), "paused" | "error") {
             self.db.set_status(id, "queued", None)?;
@@ -308,6 +327,7 @@ impl Engine {
 
     /// Start this one now, even past the "at most N at once" limit.
     pub fn start_now(self: &Arc<Self>, id: i64) -> Result<()> {
+        self.ensure_unlocked()?;
         let d = self.db.get(id)?;
         if matches!(d.status.as_str(), "paused" | "error" | "queued") {
             self.db.set_status(id, "queued", None)?;
@@ -331,7 +351,7 @@ impl Engine {
         }
         #[cfg(feature = "torrent")]
         if d.kind == "torrent" {
-            let _ = self.torrents.forget(&d.url, delete_files).await;
+            let _ = self.torrents.forget(self, &d, delete_files).await;
         }
         if delete_files && d.kind != "torrent" {
             let dir = Path::new(&d.save_dir);
@@ -411,6 +431,20 @@ impl Engine {
     }
 }
 
+/// A folder of its own for a torrent, inside `parent`, named after it and not already taken.
+pub fn torrent_folder(parent: &str, name: &str) -> String {
+    let stem = util::split_ext(name).0;
+    let base = if stem.is_empty() || name.ends_with(".torrent") { stem } else { name.to_string() };
+    let base = if base.is_empty() { "Torrent".to_string() } else { base };
+    let mut dir = PathBuf::from(parent).join(&base);
+    let mut n = 2;
+    while dir.exists() {
+        dir = PathBuf::from(parent).join(format!("{base} ({n})"));
+        n += 1;
+    }
+    dir.to_string_lossy().into_owned()
+}
+
 pub fn guess_name(url: &str) -> String {
     if let Ok(u) = url::Url::parse(url) {
         if u.scheme() == "magnet" {
@@ -475,6 +509,16 @@ const NOT_FORWARDED: &[&str] = &[
 ];
 
 pub fn make_client(headers: &HashMap<String, String>) -> Result<Client> {
+    Ok(client_builder(headers).build()?)
+}
+
+/// A client that speaks only HTTP/3 (QUIC over UDP). Used only for a server that said it
+/// can, in its Alt-Svc header, and that then answered a test request over HTTP/3.
+pub fn make_h3_client(headers: &HashMap<String, String>) -> Result<Client> {
+    Ok(client_builder(headers).http3_prior_knowledge().build()?)
+}
+
+fn client_builder(headers: &HashMap<String, String>) -> reqwest::ClientBuilder {
     let mut h = header::HeaderMap::new();
     let mut ua = UA.to_string();
     for (k, v) in headers {
@@ -492,12 +536,52 @@ pub fn make_client(headers: &HashMap<String, String>) -> Result<Client> {
         }
     }
     h.insert(header::ACCEPT_ENCODING, header::HeaderValue::from_static("identity"));
-    Ok(Client::builder()
+    Client::builder()
         .user_agent(ua)
         .default_headers(h)
         .connect_timeout(Duration::from_secs(20))
         .pool_max_idle_per_host(2)
-        .build()?)
+}
+
+/// True when the server's Alt-Svc header offers HTTP/3 on the same port as the link.
+/// e.g. `h3=":443"; ma=86400, h3-29=":443"`
+fn offers_h3(alt_svc: &str, url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else { return false };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let port = u.port_or_known_default().unwrap_or(443);
+    alt_svc.split(',').any(|entry| {
+        let first = entry.split(';').next().unwrap_or("").trim();
+        let Some(auth) = first.strip_prefix("h3=") else { return false };
+        let auth = auth.trim_matches('"');
+        let (host, p) = auth.rsplit_once(':').unwrap_or((auth, ""));
+        (host.is_empty() || u.host_str() == Some(host)) && p.parse::<u16>().ok() == Some(port)
+    })
+}
+
+/// Try the link over HTTP/3 once. Some networks block UDP, so this gives up quickly.
+async fn h3_works(headers: &HashMap<String, String>, url: &str) -> bool {
+    let Ok(c) = make_h3_client(headers) else { return false };
+    let send = c.get(url).version(reqwest::Version::HTTP_3).header(header::RANGE, "bytes=0-0").send();
+    match tokio::time::timeout(Duration::from_secs(5), send).await {
+        Ok(Ok(r)) => r.version() == reqwest::Version::HTTP_3 && (r.status() == StatusCode::PARTIAL_CONTENT || r.status() == StatusCode::OK),
+        Ok(Err(e)) => {
+            let mut why = e.to_string();
+            let mut src = std::error::Error::source(&e);
+            while let Some(s) = src {
+                why.push_str(": ");
+                why.push_str(&s.to_string());
+                src = s.source();
+            }
+            eprintln!("HTTP/3 test of {}: {why}", host_of(url));
+            false
+        }
+        Err(_) => {
+            eprintln!("HTTP/3 test of {}: no answer in 5 seconds (UDP may be blocked)", host_of(url));
+            false
+        }
+    }
 }
 
 /// How the browser asked for the file. A plain link is a GET; a form that answers with a file is
@@ -539,6 +623,18 @@ pub struct Probe {
     pub size: Option<i64>,
     pub resumable: bool,
     pub file_name: Option<String>,
+    /// the server offered HTTP/3 for this address in its Alt-Svc header
+    pub h3_offered: bool,
+    pub content_type: Option<String>,
+}
+
+impl Probe {
+    /// The server is sending a .torrent file: download what it describes, not the file itself.
+    #[cfg_attr(not(feature = "torrent"), allow(dead_code))]
+    pub fn is_torrent(&self) -> bool {
+        self.content_type.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("x-bittorrent"))
+            || self.file_name.as_deref().is_some_and(|n| n.to_ascii_lowercase().ends_with(".torrent"))
+    }
 }
 
 fn disposition_name(v: &str) -> Option<String> {
@@ -581,6 +677,7 @@ async fn probe(client: &Client, url: &str, ask: &Ask, cancel: &CancellationToken
     }
     let final_url = resp.url().to_string();
     let hdr = |k: header::HeaderName| resp.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let content_type = hdr(header::CONTENT_TYPE);
     let mut name = hdr(header::CONTENT_DISPOSITION).as_deref().and_then(disposition_name);
     if name.is_none() {
         let n = guess_name(&final_url);
@@ -604,7 +701,8 @@ async fn probe(client: &Client, url: &str, ask: &Ask, cancel: &CancellationToken
     } else {
         (resp.content_length().map(|n| n as i64), false)
     };
-    Ok(Probe { final_url, size, resumable, file_name: name })
+    let h3_offered = hdr(header::ALT_SVC).is_some_and(|a| offers_h3(&a, &final_url));
+    Ok(Probe { final_url, size, resumable, file_name: name, h3_offered, content_type })
 }
 
 fn host_of(url: &str) -> String {
@@ -713,7 +811,7 @@ fn write_at(f: &File, buf: &[u8], off: u64) -> std::io::Result<()> {
     f.write_all_at(buf, off)
 }
 
-async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, ask: &Ask, resumable: bool, job: &Job) -> Result<()> {
+async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, ask: &Ask, h3: bool, resumable: bool, job: &Job) -> Result<()> {
     let (pos, end) = {
         let v = sh.slots.lock().unwrap();
         (v[i].s.pos, v[i].s.end)
@@ -722,6 +820,9 @@ async fn fetch_piece(i: usize, sh: &Shared, client: &Client, url: &str, ask: &As
         return Ok(());
     }
     let mut req = ask.open(client, url);
+    if h3 {
+        req = req.version(reqwest::Version::HTTP_3); // reqwest sends over QUIC only when asked per request
+    }
     if resumable {
         let range = if end >= 0 { format!("bytes={pos}-{end}") } else { format!("bytes={pos}-") };
         req = req.header(header::RANGE, range);
@@ -786,6 +887,17 @@ struct Source {
     headers: HashMap<String, String>,
     fails: AtomicU32, // failed pieces in a row
     bad: AtomicBool,  // dropped: its connections moved to the other sources
+    h3: AtomicBool,   // read over HTTP/3; turned off for good at its first failure
+}
+
+impl Source {
+    fn client(&self) -> Result<Client> {
+        if self.h3.load(Ordering::Relaxed) {
+            make_h3_client(&self.headers)
+        } else {
+            make_client(&self.headers)
+        }
+    }
 }
 
 /// A mirror is dropped after this many failed pieces in a row. The link itself never is.
@@ -851,7 +963,10 @@ async fn check_mirror(url: &str, headers: &HashMap<String, String>, size: i64, a
     if sample(&client, &p.final_url, &Ask::default(), at).await? != want {
         bail!("its file is different");
     }
-    Ok(Source { url: p.final_url, ask: Ask::default(), headers: headers.clone(), fails: AtomicU32::new(0), bad: AtomicBool::new(false) })
+    Ok(Source {
+        url: p.final_url, ask: Ask::default(), headers: headers.clone(),
+        fails: AtomicU32::new(0), bad: AtomicBool::new(false), h3: AtomicBool::new(false),
+    })
 }
 
 /// The link plus every mirror that holds the same file. Mirrors that fail the check are left out
@@ -902,7 +1017,8 @@ async fn gather_sources(
 
 async fn worker(sh: Arc<Shared>, sources: Arc<Sources>, first: usize, resumable: bool, job: Arc<Job>) -> Result<()> {
     let mut src = sources.pick(first);
-    let mut client = make_client(&sources.0[src].headers)?; // one client each, so each worker has its own connection
+    let mut on_h3 = sources.0[src].h3.load(Ordering::Relaxed);
+    let mut client = sources.0[src].client()?; // one client each, so each worker has its own connection
     loop {
         if job.cancel.is_cancelled() {
             return Ok(());
@@ -913,16 +1029,29 @@ async fn worker(sh: Arc<Shared>, sources: Arc<Sources>, first: usize, resumable:
             // a mirror dropped by another worker: move to a source still working
             if sources.0[src].bad.load(Ordering::Relaxed) {
                 src = sources.pick(src + 1);
-                client = make_client(&sources.0[src].headers)?;
+                on_h3 = sources.0[src].h3.load(Ordering::Relaxed);
+                client = sources.0[src].client()?;
             }
             let s = &sources.0[src];
-            match fetch_piece(i, &sh, &client, &s.url, &s.ask, resumable, &job).await {
+            // another connection found HTTP/3 failing on this source: back to HTTP/1.1 or 2
+            if on_h3 && !s.h3.load(Ordering::Relaxed) {
+                on_h3 = false;
+                client = s.client()?;
+            }
+            match fetch_piece(i, &sh, &client, &s.url, &s.ask, on_h3, resumable, &job).await {
                 Ok(()) => {
                     sources.ok(src);
                     break Ok(());
                 }
                 Err(_) if job.cancel.is_cancelled() => break Ok(()),
                 Err(e) => {
+                    if on_h3 && resumable {
+                        // HTTP/3 failed once: the rest goes over TCP
+                        if s.h3.swap(false, Ordering::Relaxed) {
+                            eprintln!("HTTP/3 to {} failed ({e:#}), going on over TCP", host_of(&s.url));
+                        }
+                        continue;
+                    }
                     if !resumable {
                         break Err(e);
                     }
@@ -966,6 +1095,24 @@ fn pieces_of(segs: &[Seg], size: Option<i64>, busy: &[bool]) -> Vec<Piece> {
         .collect()
 }
 
+/// A web link turned out to be a .torrent file (the address did not say so): from now on this
+/// download is the torrent, named after it, in a folder of its own under Torrents unless the
+/// user picked a folder.
+#[cfg(feature = "torrent")]
+async fn run_as_torrent(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result<()> {
+    let Some((meta, _)) = crate::torrent::fetch(eng, d, job).await? else { return Ok(()) };
+    let name = match (&meta.name, d.name_auto) {
+        (Some(n), true) => util::sanitize(n),
+        _ => d.file_name.clone(),
+    };
+    let auto_dir = eng.root_dir().join(util::category(&d.file_name)).to_string_lossy().into_owned();
+    let parent = if d.save_dir == auto_dir { eng.root_dir().join("Torrents").to_string_lossy().into_owned() } else { d.save_dir.clone() };
+    eng.db.set_kind(d.id, "torrent", &torrent_folder(&parent, &name), &name)?;
+    eng.changed();
+    let d = eng.db.get(d.id)?;
+    crate::torrent::run(eng, &d, job).await
+}
+
 pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result<()> {
     let id = d.id;
     let headers: HashMap<String, String> = serde_json::from_str(&d.headers).unwrap_or_default();
@@ -984,12 +1131,18 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
         segs.clear(); // the unfinished file is gone: start over
     }
     let fresh = segs.is_empty();
+    let mut h3_offered = false;
     if fresh {
         eng.emit_progress(&ProgressEvent { id, downloaded: 0, size, speed: 0.0, eta: None, pieces: vec![], phase: "Connecting".into() });
         let p = probe(&probe_client, &d.url, &ask, &job.cancel).await?;
+        #[cfg(feature = "torrent")]
+        if p.is_torrent() {
+            return run_as_torrent(eng, d, job).await;
+        }
         size = p.size;
         resumable = p.resumable;
         url = p.final_url.clone();
+        h3_offered = p.h3_offered;
         if d.name_auto {
             if let Some(n) = p.file_name {
                 name = util::sanitize(&n);
@@ -1023,7 +1176,24 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
 
     // A form POST that redirected to the file is a plain GET of that address from here on.
     let piece_ask = if url == d.url { ask.clone() } else { Ask::default() };
-    let main = Source { url: url.clone(), ask: piece_ask, headers: headers.clone(), fails: AtomicU32::new(0), bad: AtomicBool::new(false) };
+    // HTTP/3 only for a plain GET of an https link whose server offers it and answers a test over it
+    // (and only when pieces can be resumed, so a failure can carry on over TCP)
+    let want_h3 = eng.setting_i64("http3", 1) != 0 && resumable && piece_ask.method.is_none() && url.starts_with("https://");
+    if want_h3 && !fresh {
+        // resuming: ask again, only to read the Alt-Svc header
+        h3_offered = tokio::select! {
+            p = probe(&probe_client, &url, &piece_ask, &job.cancel) => p.map(|p| p.h3_offered).unwrap_or(false),
+            _ = job.cancel.cancelled() => false,
+        };
+    }
+    let use_h3 = want_h3 && h3_offered && h3_works(&headers, &url).await;
+    if want_h3 && h3_offered {
+        eprintln!("download {id}: HTTP/3 offered, {}", if use_h3 { "using it" } else { "test failed, staying on TCP" });
+    }
+    let main = Source {
+        url: url.clone(), ask: piece_ask, headers: headers.clone(),
+        fails: AtomicU32::new(0), bad: AtomicBool::new(false), h3: AtomicBool::new(use_h3),
+    };
     let mirrors: Vec<String> = headers.get(":mirrors").map(|m| m.lines().map(str::to_string).collect()).unwrap_or_default();
     let (sources, skipped) = if mirrors.is_empty() {
         (Sources(vec![main]), Vec::new())
@@ -1046,6 +1216,7 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
             let mut speed = 0.0f64;
             let mut since_save = 0u32;
             let total = sources_for_tick.0.len();
+            let over = |s: &Sources| if s.0[0].h3.load(Ordering::Relaxed) { " over HTTP/3" } else { "" };
             loop {
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_millis(500)) => {},
@@ -1064,7 +1235,8 @@ pub async fn run_http(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result
                 };
                 let eta = size.filter(|_| speed > 1.0).map(|s| (s - now_done).max(0) as f64 / speed);
                 let n = sources_for_tick.working();
-                let phase = if total > 1 { format!("Receiving data from {n} of {total} sources") } else { "Receiving data".into() };
+                let via = over(&sources_for_tick);
+                let phase = if total > 1 { format!("Receiving data from {n} of {total} sources{via}") } else { format!("Receiving data{via}") };
                 eng.emit_progress(&ProgressEvent {
                     id, downloaded: now_done, size, speed, eta,
                     pieces: pieces_of(&segs, size, &busy), phase,

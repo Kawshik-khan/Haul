@@ -154,3 +154,9 @@ dl.facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #FFFFFF; padding: 12px 20px; border-radius: 999px; font-weight: 700; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.25); max-width: 90vw; }
 .toast.bad { background: var(--err); }
 @media (max-width: 640px) { .page { padding: 14px; gap: 16px; } .side { max-width: none; } h1 { font-size: 26px; } }
+
+/* key requests */
+.btn.xs.primary { border: 0; background: var(--accent); color: #FFFFFF; }
+.btn.xs.primary:hover { background: #1747D1; }
+.nav .badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.sel { user-select: all; }

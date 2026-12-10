@@ -59,6 +59,12 @@ Put it behind HTTPS (Caddy or nginx). Behind your own proxy, set `TRUST_PROXY=1`
 | `POST /v1/activate` | 5/min/IP, 20 failed tries/day/device |
 | `POST /v1/refresh` | 30/min/IP |
 | `POST /v1/deactivate` | 5/min/IP |
+| `POST /v1/key-request` | 5 per 10 min/IP, 5/day/device; one open request per transaction ID |
+
+`/v1/key-request` is the "email me my key" form on Haul's price page: the buyer's email,
+payment method, transaction ID and (optionally) the number they paid from. It makes no key.
+The request shows up under **Key requests** in the admin panel, where **Make key & email**
+makes a 1-year, 1-PC key and opens a ready email to the buyer in your mail app.
 
 ## Deploy on Render
 
