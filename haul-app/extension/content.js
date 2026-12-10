@@ -2,8 +2,14 @@
 // pick one and Haul opens its own download window for it.
 // Everything lives in a closed shadow root, so the page can neither style nor script it.
 (() => {
-  if (window.top !== window || window.__haulVideoButton) return;
-  window.__haulVideoButton = true;
+  // After the extension is reloaded, the old copy of this script is cut off from it: a new copy
+  // takes over the page, and the old one's button is removed.
+  const alive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
+  // Runs in every frame too: most sites put their player in an <iframe>.
+  if (window.__haulVideoButton && window.__haulVideoButton()) return;
+  const inFrame = window.top !== window;
+  window.__haulVideoButton = alive;
+  for (const old of document.querySelectorAll('haul-video-button')) old.remove();
 
   const MIN_W = 240, MIN_H = 135;
   let enabled = true;
@@ -82,9 +88,16 @@
     while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
     return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' ' + u[i];
   }
+  const RELOADED = 'Reload the page: the Haul extension was updated';
   const send = (m) => new Promise((res) => {
-    try { chrome.runtime.sendMessage(m, (r) => res(chrome.runtime.lastError ? { ok: false, error: 'Reload the page: the Haul extension was updated' } : r || { ok: false })); }
-    catch { res({ ok: false, error: 'Reload the page: the Haul extension was updated' }); }
+    if (!alive()) return res({ ok: false, error: RELOADED });
+    try {
+      chrome.runtime.sendMessage(m, (r) => {
+        const err = chrome.runtime.lastError;
+        if (!err) return res(r || { ok: false, error: 'The Haul extension did not answer. Try again.' });
+        res({ ok: false, error: alive() ? 'The Haul extension stopped before it answered. Try again.' : RELOADED });
+      });
+    } catch { res({ ok: false, error: alive() ? 'Could not reach the Haul extension. Try again.' : RELOADED }); }
   });
   const pageKey = () => location.href.split('#')[0];
 
@@ -131,9 +144,22 @@
     const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
     return w > 0 && h > 0 ? w * h : 0;
   }
+  // <video> elements, including those inside web components (open shadow roots)
+  function allVideos() {
+    const out = [...document.querySelectorAll('video')];
+    const walk = document.createTreeWalker(document.documentElement || document, NodeFilter.SHOW_ELEMENT);
+    const roots = [];
+    for (let n = walk.nextNode(), i = 0; n && i < 20000; n = walk.nextNode(), i++) if (n.shadowRoot) roots.push(n.shadowRoot);
+    while (roots.length) {
+      const r = roots.pop();
+      out.push(...r.querySelectorAll('video'));
+      for (const el of r.querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    }
+    return out;
+  }
   function pickVideo() {
     let best = null, area = 0;
-    for (const v of document.querySelectorAll('video')) {
+    for (const v of allVideos()) {
       const r = v.getBoundingClientRect();
       if (r.width < MIN_W || r.height < MIN_H) continue;
       const style = getComputedStyle(v);
@@ -163,7 +189,16 @@
 
   // ---------------------------------------------------------------- the menu
   function probe(key, force) {
-    if (force || !cache.has(key)) cache.set(key, send({ type: 'formats', url: key, referrer: location.href }).then((r) => (r && r.ok ? { ...r, url: key } : r)));
+    if (force || !cache.has(key)) {
+      // an embedded player (vimeo, dailymotion...) often only plays for the page that embeds it
+      const referrer = inFrame ? document.referrer || location.href : location.href;
+      const p = send({ type: 'formats', url: key, referrer }).then((r) => {
+        if (r && r.ok) return { ...r, url: key };
+        if (cache.get(key) === p) cache.delete(key); // a failure is not remembered: the next open reads again
+        return r;
+      });
+      cache.set(key, p);
+    }
     return cache.get(key);
   }
   function getFormats(force) {
@@ -313,9 +348,12 @@
   addEventListener('resize', soon, { passive: true });
   document.addEventListener('fullscreenchange', soon);
   document.addEventListener('play', () => setTimeout(scan, 50), true);
-  setInterval(scan, 1000);
+  const timers = [setInterval(scan, 1000)];
   let lastUrl = pageKey();
-  setInterval(() => { if (pageKey() !== lastUrl) { lastUrl = pageKey(); closeMenu(); scan(); } }, 500); // sites like YouTube change page without reloading
+  timers.push(setInterval(() => {
+    if (!alive()) { timers.forEach(clearInterval); host.remove(); return; } // the extension was reloaded
+    if (pageKey() !== lastUrl) { lastUrl = pageKey(); closeMenu(); scan(); }
+  }, 500)); // sites like YouTube change page without reloading
 
   chrome.storage.local.get({ showVideoButton: true }, (s) => { enabled = s.showVideoButton; scan(); });
   chrome.storage.onChanged.addListener((c) => { if (c.showVideoButton) { enabled = c.showVideoButton.newValue; scan(); } });

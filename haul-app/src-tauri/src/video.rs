@@ -254,7 +254,8 @@ async fn run_once(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>, with_cookies:
         None => fallback.to_string(),
     };
     let started = std::time::SystemTime::now();
-    c.args(["-f", &fmt, "--newline", "--no-playlist", "--no-warnings", "-N", "4", "--encoding", "utf-8"])
+    // --print below makes yt-dlp quiet, which also hides progress; --progress brings it back
+    c.args(["-f", &fmt, "--newline", "--progress", "--no-playlist", "--no-warnings", "-N", "4", "--encoding", "utf-8"])
         .args(["-P", &d.save_dir, "-o", "%(title).150B.%(ext)s"])
         .args([
             "--progress-template",
