@@ -1,7 +1,8 @@
 # Haul license server: activation API + admin panel (/admin/).
 # Build context is this folder (license-server/). Secrets and the database are NOT in the image:
-#   secrets  -> Render Secret Files, mounted at /etc/secrets (signing.key, pepper.key, admin.hash)
-#   database -> a persistent disk at /var/data
+#   secrets  -> Render Secret Files at /etc/secrets (signing.key, pepper.key, admin.hash)
+#               or env vars HAUL_SIGNING_KEY, HAUL_PEPPER_KEY, HAUL_ADMIN_HASH
+#   database -> DATABASE_URL (Neon / Supabase PostgreSQL on Render Free) or local SQLite fallback
 
 FROM rust:1-bookworm AS build
 WORKDIR /src

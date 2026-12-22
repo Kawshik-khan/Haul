@@ -42,11 +42,18 @@ pub fn generate() -> String {
     format!("HAUL-{}", groups.join("-"))
 }
 
-/// The canonical 30-symbol form, whatever case, dashes or look-alike letters the user typed.
-/// None when it is not a well-formed key (wrong length, bad symbol, failed check symbol).
-pub fn normalize(input: &str) -> Option<String> {
+/// Why an activation key string failed local validation before hitting the database.
+#[derive(Debug, PartialEq, Eq)]
+pub enum KeyParseError {
+    BadLength(usize),
+    BadChars,
+    BadChecksum,
+}
+
+/// Validates a key and returns either its canonical 30-symbol form or the specific reason it failed.
+pub fn diagnose(input: &str) -> Result<String, KeyParseError> {
     let mut s: String = input.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect();
-    if s.len() == BODY + 1 + 4 && s.starts_with("HAUL") {
+    if s.len() != BODY + 1 && s.starts_with("HAUL") {
         s.drain(..4);
     }
     let s: String = s
@@ -57,11 +64,23 @@ pub fn normalize(input: &str) -> Option<String> {
             x => x,
         })
         .collect();
-    if s.len() != BODY + 1 || !s.bytes().all(|b| val(b).is_some()) {
-        return None;
+    if s.len() != BODY + 1 {
+        return Err(KeyParseError::BadLength(s.len()));
+    }
+    if !s.bytes().all(|b| val(b).is_some()) {
+        return Err(KeyParseError::BadChars);
     }
     let (body, chk) = s.as_bytes().split_at(BODY);
-    (check_symbol(body) == chk[0]).then_some(s)
+    if check_symbol(body) != chk[0] {
+        return Err(KeyParseError::BadChecksum);
+    }
+    Ok(s)
+}
+
+/// The canonical 30-symbol form, whatever case, dashes or look-alike letters the user typed.
+/// None when it is not a well-formed key (wrong length, bad symbol, failed check symbol).
+pub fn normalize(input: &str) -> Option<String> {
+    diagnose(input).ok()
 }
 
 /// What the database stores: HMAC-SHA256(pepper, normalized key). A dump of the
@@ -74,12 +93,12 @@ pub fn hash(pepper: &[u8], normalized: &str) -> Vec<u8> {
 
 /// Makes `count` keys and stores their hashes. Returns (plaintext key, license id) pairs:
 /// the only time the plaintext exists.
-pub fn issue(st: &crate::store::Store, pepper: &[u8], plan: &str, max_devices: i64, order_ref: Option<&str>, count: usize) -> anyhow::Result<Vec<(String, i64)>> {
+pub async fn issue(st: &crate::store::Store, pepper: &[u8], plan: &str, max_devices: i64, order_ref: Option<&str>, count: usize) -> anyhow::Result<Vec<(String, i64)>> {
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
         let k = generate();
         let norm = normalize(&k).expect("generated key is valid");
-        let id = st.insert_key(&hash(pepper, &norm), plan, max_devices, order_ref)?;
+        let id = st.insert_key(&hash(pepper, &norm), plan, max_devices, order_ref).await?;
         out.push((k, id));
     }
     Ok(out)
@@ -108,5 +127,19 @@ mod tests {
         let k = generate();
         let typed = k.replace('0', "O").replace('1', "l");
         assert_eq!(normalize(&typed), normalize(&k));
+    }
+
+    #[test]
+    fn diagnose_reports_exact_errors() {
+        let k = generate();
+        assert!(diagnose(&k).is_ok());
+        assert_eq!(diagnose("HAUL-ABCDE"), Err(KeyParseError::BadLength(5)));
+        let norm = diagnose(&k).unwrap();
+        let mut with_u = norm.clone().into_bytes();
+        with_u[3] = b'U';
+        assert_eq!(diagnose(std::str::from_utf8(&with_u).unwrap()), Err(KeyParseError::BadChars));
+        let mut bad_chk = norm.into_bytes();
+        bad_chk[0] = if bad_chk[0] == b'0' { b'1' } else { b'0' };
+        assert_eq!(diagnose(std::str::from_utf8(&bad_chk).unwrap()), Err(KeyParseError::BadChecksum));
     }
 }

@@ -1,8 +1,10 @@
-# Render Blueprint for the Haul license server (license-server/).
-# New > Blueprint in the Render dashboard, pick this repo. Then, before the first deploy works,
-# add three Secret Files on the service (Environment > Secret Files):
-#   signing.key, pepper.key, admin.hash   (from license-server/secrets on your PC)
-# See license-server/README.md, "Deploy on Render".
+# Render Blueprint for the Haul license server (license-server/) on the Render Free plan.
+# New > Blueprint in the Render dashboard, pick this repo. Then, before the first deploy works:
+#   1. Set DATABASE_URL (Environment) to a free Neon or Supabase PostgreSQL connection string.
+#   2. Add three Secret Files (Environment > Secret Files):
+#        signing.key, pepper.key, admin.hash   (from license-server/secrets on your PC)
+#      (Or set them as env vars: HAUL_SIGNING_KEY, HAUL_PEPPER_KEY, HAUL_ADMIN_HASH.)
+# See license-server/README.md, "Deploy on Render (Free plan)".
 services:
   - type: web
     name: haul-license
@@ -10,23 +12,19 @@ services:
     rootDir: license-server
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    # a persistent disk needs a paid plan; free services lose the database on every restart
-    plan: starter
+    plan: free
     region: singapore
     healthCheckPath: /health
     # only these folders trigger a redeploy
     buildFilter:
       paths:
         - license-server/**
-    disk:
-      name: license-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
+      # Paste your Neon or Supabase PostgreSQL connection URL in the Render dashboard.
+      - key: DATABASE_URL
+        sync: false
       - key: HAUL_SECRETS_DIR
         value: /etc/secrets
-      - key: HAUL_LICENSE_DB
-        value: /var/data/license.db
       - key: HAUL_LICENSE_BIND
         value: 0.0.0.0:10000
       # Render's proxy is in front: take the client IP from X-Forwarded-For (for the rate limits).
