@@ -66,21 +66,25 @@ payment method, transaction ID and (optionally) the number they paid from. It ma
 The request shows up under **Key requests** in the admin panel, where **Make key & email**
 makes a 1-year, 1-PC key and opens a ready email to the buyer in your mail app.
 
-## Deploy on Render
+## Deploy on Render (Free plan)
 
-`render.yaml` (repo root) and `license-server/Dockerfile` set up one web service with a 1 GB persistent disk.
+`render.yaml` (repo root) and `license-server/Dockerfile` deploy `haul-license` on Render's **Free** web service plan using an external free PostgreSQL database (**Neon** recommended, or **Supabase**) because Render Free has no persistent disk.
 
-1. **On your PC, make the secrets once** (skip a step if the file already exists; never make new `signing.key`/`pepper.key` after keys are sold, or every key and token stops working):
+1. **Create a free PostgreSQL database** on [Neon](https://neon.tech) (recommended — doesn't hard-pause on quiet weeks) or [Supabase](https://supabase.com), and copy its `postgresql://...` connection string.
+2. **On your PC, make the secrets once** (skip a step if the file already exists; never make new `signing.key`/`pepper.key` after keys are sold, or every key and token stops working):
    ```
    haul-license keygen          # secrets/signing.key, secrets/pepper.key
    haul-license admin-token     # prints the admin token once, writes secrets/admin.hash
    haul-license pubkey          # the public key to build the app with
    ```
    Keep a backup of `secrets/` somewhere safe and private (a password manager). It is in `.gitignore`: never commit it.
-2. **Push the repo to GitHub.** In Render: **New > Blueprint**, pick the repo. It reads `render.yaml` and creates `haul-license` on the **Starter** plan (a persistent disk needs a paid plan; about $7.25 a month with the 1 GB disk).
-3. **Add the secrets:** service > **Environment > Secret Files**, add `signing.key`, `pepper.key` and `admin.hash`, each with the content of the file of that name in `secrets/`. Render puts them in `/etc/secrets`. Then **Manual Deploy**.
-4. **Check it:** `https://haul-license.onrender.com/health` says `ok`. Sign in at `/admin/`, then open `/admin/api/me`: `seen.client_ip` must be your own public IP. If it shows another address (Render's proxy), set `TRUST_PROXY_HOPS` to `2` and redeploy; otherwise every buyer would share one rate limit.
-5. **Build the app against it:**
+3. **Push the repo to GitHub.** In Render: **New > Blueprint**, pick the repo. It reads `render.yaml` and creates `haul-license` on the **Free** plan (\$0/month).
+4. **Add the database URL and secrets:**
+   - **Environment > Environment Variables**: set `DATABASE_URL` to your Neon/Supabase `postgresql://...` URL.
+   - **Environment > Secret Files**: add `signing.key`, `pepper.key` and `admin.hash`, each with the content of the file of that name in `secrets/` (Render puts them in `/etc/secrets`). Alternatively, set `HAUL_SIGNING_KEY`, `HAUL_PEPPER_KEY`, and `HAUL_ADMIN_HASH` as environment variables.
+   - Then trigger **Manual Deploy**. On startup, `haul-license` creates all PostgreSQL tables automatically and logs `db: postgres`.
+5. **Check it:** `https://haul-license.onrender.com/health` says `ok`. Sign in at `/admin/` (the sidebar shows `DB: PostgreSQL`), then open `/admin/api/me`: `seen.client_ip` must be your own public IP. If it shows another address (Render's proxy), set `TRUST_PROXY_HOPS` to `2` and redeploy; otherwise every buyer would share one rate limit.
+6. **Build the app against it:**
    ```
    $env:HAUL_LICENSE_SERVER = "https://haul-license.onrender.com"
    $env:HAUL_LICENSE_PUBKEY = "<output of haul-license pubkey>"
@@ -88,6 +92,6 @@ makes a 1-year, 1-PC key and opens a ready email to the buyer in your mail app.
    then build the installer as usual. A custom domain (Render > Settings > Custom Domains) can come later, but the app has the address built in, so pick it before you ship.
 
 Notes:
-- The service runs as one instance (a disk can't be shared), which the in-memory rate limits and admin sign-ins need anyway. A deploy restarts it: a few seconds offline (the app copes: it works offline) and you sign in to the admin panel again.
-- **Back up the database**: Render snapshots disks daily; you can also download `/var/data/license.db` from the service's Shell. If it is lost, activated PCs keep working, but you can't see or manage licenses and unused keys stop working.
-- To replace the admin token: run `haul-license admin-token` on your PC, update the `admin.hash` secret file, redeploy.
+- **Cold starts:** Render Free sleeps after 15 minutes of inactivity (~30–50 s wake-up). The Haul desktop app waits up to 60 s so cold starts succeed, and admin sessions are stored in PostgreSQL so sleep/restart does **not** sign you out. To eliminate cold starts completely, point a free uptime monitor (e.g. UptimeRobot or cron-job.org) at `https://<your-app>.onrender.com/health` every 10 minutes.
+- **Local development:** Leave `DATABASE_URL` unset and `haul-license` automatically uses local SQLite (`license.db`), with zero Postgres setup required.
+- To replace the admin token: run `haul-license admin-token` on your PC, update `admin.hash` (or `HAUL_ADMIN_HASH`), and redeploy (all old sessions are invalidated immediately).

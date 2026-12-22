@@ -344,8 +344,9 @@ fn server() -> String {
 }
 
 async fn post(path: &str, body: Value) -> Result<(u16, Value, Option<u64>), String> {
+    // 60s timeout allows free-tier hosts (e.g. Render Free) to finish waking from cold start.
     let c = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
         .user_agent(concat!("Haul/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
@@ -363,7 +364,7 @@ pub async fn sync(eng: &Arc<Engine>) {
     let n = now();
     if token_for(eng.db.setting(K_TRIAL), "trial", &dev).is_none() && token_for(eng.db.setting(K_LICENSE), "license", &dev).is_none() {
         let (first, _) = read_local(&eng.db, &dev, n);
-        if let Ok((200, v, _)) = post("/v1/trial/start", serde_json::json!({"device_hash": dev, "first_run": first})).await {
+        if let Ok((200, v, _)) = post("/v1/trial/start", serde_json::json!({"device_hash": dev, "first_run": first, "app_ver": env!("CARGO_PKG_VERSION")})).await {
             if let Some(t) = v["token"].as_str().filter(|t| token_for(Some(t.to_string()), "trial", &dev).is_some()) {
                 let _ = eng.db.set_setting(K_TRIAL, t);
             }
@@ -373,7 +374,7 @@ pub async fn sync(eng: &Arc<Engine>) {
         // an ended year is checked every tick, so a renewal unlocks Haul within 10 minutes
         let ended = l["expires"].as_i64().is_some_and(|e| n >= e);
         if ended || n > l["refresh_after"].as_i64().unwrap_or(0) {
-            match post("/v1/refresh", serde_json::json!({"token": eng.db.setting(K_LICENSE)})).await {
+            match post("/v1/refresh", serde_json::json!({"token": eng.db.setting(K_LICENSE), "app_ver": env!("CARGO_PKG_VERSION")})).await {
                 Ok((200, v, _)) => {
                     if let Some(t) = v["token"].as_str().filter(|t| token_for(Some(t.to_string()), "license", &dev).is_some()) {
                         let _ = eng.db.set_setting(K_LICENSE, t);

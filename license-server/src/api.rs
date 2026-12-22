@@ -33,12 +33,11 @@ pub struct App {
     /// Proxies in front of the server that each append to X-Forwarded-For (0: none, use the socket address).
     pub proxy_hops: usize,
     pub(crate) limiter: Limiter,
-    pub(crate) admin: crate::admin::Sessions,
 }
 
 impl App {
     pub fn new(store: Store, signer: SigningKey, pepper: Vec<u8>, proxy_hops: usize) -> Self {
-        App { store, signer, pepper, proxy_hops, limiter: Limiter::default(), admin: crate::admin::Sessions::default() }
+        App { store, signer, pepper, proxy_hops, limiter: Limiter::default() }
     }
 }
 
@@ -127,6 +126,22 @@ fn valid_device(d: &str) -> bool {
     d.len() == 64 && d.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// Extracts and validates the client app version from the JSON payload or `User-Agent: Haul/<ver>`.
+pub(crate) fn clean_app_ver(explicit: Option<&str>, h: &HeaderMap) -> Option<String> {
+    let from_ua = || {
+        let ua = h.get(header::USER_AGENT)?.to_str().ok()?;
+        let rest = ua.strip_prefix("Haul/").or_else(|| ua.strip_prefix("haul/"))?;
+        Some(rest.split_whitespace().next().unwrap_or(""))
+    };
+    let raw = explicit.map(str::trim).filter(|s| !s.is_empty()).or_else(from_ua)?.trim();
+    if raw.is_empty() || raw.len() > 32 {
+        return None;
+    }
+    raw.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'))
+        .then(|| raw.to_string())
+}
+
 /// `expires`: end of a 1-year license (None: lifetime). The app checks in again by then,
 /// so a renewal reaches it; once it has passed, the app locks until the server says otherwise.
 fn license_token(app: &App, lid: &str, device: &str, plan: &str, expires: Option<i64>) -> String {
@@ -145,6 +160,8 @@ fn license_token(app: &App, lid: &str, device: &str, plan: &str, expires: Option
 struct TrialReq {
     device_hash: String,
     first_run: Option<i64>,
+    #[serde(default)]
+    app_ver: Option<String>,
 }
 
 async fn trial_start(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, h: HeaderMap, Json(r): Json<TrialReq>) -> Response {
@@ -155,7 +172,8 @@ async fn trial_start(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo
     if !valid_device(&r.device_hash) {
         return fail(StatusCode::BAD_REQUEST, "bad_request");
     }
-    match app.store.trial(&r.device_hash, r.first_run) {
+    let ver = clean_app_ver(r.app_ver.as_deref(), &h);
+    match app.store.trial(&r.device_hash, r.first_run, ver.as_deref()).await {
         Ok((started, expires)) => {
             let t = token::sign(
                 &app.signer,
@@ -174,7 +192,7 @@ async fn trial_start(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo
 struct ActivateReq {
     key: String,
     device_hash: String,
-    #[allow(dead_code)]
+    #[serde(default)]
     app_ver: Option<String>,
 }
 
@@ -182,22 +200,23 @@ async fn activate(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<So
     let ip = client_ip(&app, peer, &h);
     let iph = ip_hash(&app, ip);
     if let Err(w) = app.limiter.check("activate", ip, 5, Duration::from_secs(60)) {
-        app.store.audit("rate_limited", None, Some(&r.device_hash).filter(|d| valid_device(d)).map(|s| s.as_str()), &iph);
+        app.store.audit("rate_limited", None, Some(&r.device_hash).filter(|d| valid_device(d)).map(|s| s.as_str()), &iph).await;
         return too_many(w);
     }
     if !valid_device(&r.device_hash) || r.key.len() > 100 {
         return fail(StatusCode::BAD_REQUEST, "bad_request");
     }
     let n = store::now();
-    if app.store.device_fails(&r.device_hash, n - 86400) >= DEVICE_FAILS_PER_DAY {
+    if app.store.device_fails(&r.device_hash, n - 86400).await >= DEVICE_FAILS_PER_DAY {
         return too_many(3600);
     }
     let Some(norm) = keys::normalize(&r.key) else {
-        app.store.audit("activate_fail", None, Some(&r.device_hash), &iph);
+        app.store.audit("activate_fail", None, Some(&r.device_hash), &iph).await;
         return fail(StatusCode::BAD_REQUEST, "invalid");
     };
     let hash = keys::hash(&app.pepper, &norm);
-    let outcome = match app.store.activate(&hash, &r.device_hash) {
+    let ver = clean_app_ver(r.app_ver.as_deref(), &h);
+    let outcome = match app.store.activate(&hash, &r.device_hash, ver.as_deref()).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("activate: {e:#}");
@@ -206,20 +225,20 @@ async fn activate(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<So
     };
     match outcome {
         (Activation::Ok { lid, plan, expires }, key_id) => {
-            app.store.audit("activate_ok", key_id, Some(&r.device_hash), &iph);
+            app.store.audit("activate_ok", key_id, Some(&r.device_hash), &iph).await;
             reply(StatusCode::OK, json!({"ok": true, "token": license_token(&app, &lid, &r.device_hash, &plan, expires)}))
         }
         (Activation::Expired, key_id) => {
-            app.store.audit("activate_expired", key_id, Some(&r.device_hash), &iph);
+            app.store.audit("activate_expired", key_id, Some(&r.device_hash), &iph).await;
             fail(StatusCode::FORBIDDEN, "expired")
         }
         (Activation::AlreadyUsed, key_id) => {
-            app.store.audit("activate_in_use", key_id, Some(&r.device_hash), &iph);
+            app.store.audit("activate_in_use", key_id, Some(&r.device_hash), &iph).await;
             fail(StatusCode::CONFLICT, "already_used")
         }
         (Activation::Invalid, key_id) => {
-            app.store.audit("activate_fail", key_id, Some(&r.device_hash), &iph);
-            let fails = app.store.all_fails(n - 3600);
+            app.store.audit("activate_fail", key_id, Some(&r.device_hash), &iph).await;
+            let fails = app.store.all_fails(n - 3600).await;
             if fails >= ALARM_FAILS_PER_HOUR && fails % 100 == 0 {
                 eprintln!("ALERT: {fails} failed activations in the last hour, possible key guessing");
             }
@@ -279,17 +298,17 @@ async fn key_request(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo
         return fail(StatusCode::BAD_REQUEST, "bad_sender");
     }
     if let Some(d) = &device {
-        if app.store.requests_from(d, store::now() - 86400) >= REQUESTS_PER_DEVICE_DAY {
+        if app.store.requests_from(d, store::now() - 86400).await >= REQUESTS_PER_DEVICE_DAY {
             return too_many(3600);
         }
     }
-    if app.store.trx_seen(&trx) {
+    if app.store.trx_seen(&trx).await {
         return fail(StatusCode::CONFLICT, "trx_used");
     }
     let req = store::NewRequest { email, payment, trx_id: trx, sender, note, device_hash: device.clone() };
-    match app.store.add_request(&req) {
+    match app.store.add_request(&req).await {
         Ok(id) => {
-            app.store.audit("key_request", None, device.as_deref(), &ip_hash(&app, ip));
+            app.store.audit("key_request", None, device.as_deref(), &ip_hash(&app, ip)).await;
             reply(StatusCode::OK, json!({"ok": true, "id": id}))
         }
         Err(e) => {
@@ -302,6 +321,8 @@ async fn key_request(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo
 #[derive(Deserialize)]
 struct TokenReq {
     token: String,
+    #[serde(default)]
+    app_ver: Option<String>,
 }
 
 /// The license the token names, if the token is one this server signed.
@@ -319,13 +340,14 @@ async fn refresh(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<Soc
         return too_many(w);
     }
     let Some((lid, dev)) = read_license(&app, &r.token) else { return fail(StatusCode::BAD_REQUEST, "bad_token") };
-    match app.store.refresh(&lid, &dev) {
+    let ver = clean_app_ver(r.app_ver.as_deref(), &h);
+    match app.store.refresh(&lid, &dev, ver.as_deref()).await {
         Ok(Some((plan, expires))) => {
-            app.store.audit("refresh_ok", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip));
+            app.store.audit("refresh_ok", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip)).await;
             reply(StatusCode::OK, json!({"ok": true, "token": license_token(&app, &lid, &dev, &plan, expires)}))
         }
         Ok(None) => {
-            app.store.audit("refresh_revoked", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip));
+            app.store.audit("refresh_revoked", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip)).await;
             fail(StatusCode::FORBIDDEN, "revoked")
         }
         Err(e) => {
@@ -341,14 +363,31 @@ async fn deactivate(State(app): State<Arc<App>>, ConnectInfo(peer): ConnectInfo<
         return too_many(w);
     }
     let Some((lid, dev)) = read_license(&app, &r.token) else { return fail(StatusCode::BAD_REQUEST, "bad_token") };
-    match app.store.deactivate(&lid, &dev) {
+    match app.store.deactivate(&lid, &dev).await {
         Ok(_) => {
-            app.store.audit("deactivate", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip));
+            app.store.audit("deactivate", Store::key_id_of(&lid), Some(&dev), &ip_hash(&app, ip)).await;
             reply(StatusCode::OK, json!({"ok": true}))
         }
         Err(e) => {
             eprintln!("deactivate: {e:#}");
             fail(StatusCode::INTERNAL_SERVER_ERROR, "server_error")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn clean_app_ver_handles_payload_and_user_agent() {
+        let mut h = HeaderMap::new();
+        h.insert(header::USER_AGENT, HeaderValue::from_static("Haul/0.1.0"));
+        assert_eq!(clean_app_ver(Some("0.2.1-beta.1"), &h).as_deref(), Some("0.2.1-beta.1"));
+        assert_eq!(clean_app_ver(None, &h).as_deref(), Some("0.1.0"));
+        assert_eq!(clean_app_ver(Some("   "), &h).as_deref(), Some("0.1.0"));
+        assert_eq!(clean_app_ver(Some("<script>"), &HeaderMap::new()), None);
+        assert_eq!(clean_app_ver(Some(&"1".repeat(40)), &HeaderMap::new()), None);
     }
 }
