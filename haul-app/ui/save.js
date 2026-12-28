@@ -109,6 +109,7 @@ function headers() {
   if (add.cookies) h.cookie = add.cookies;
   if (add.referrer) h.referer = add.referrer;
   if (add.user_agent) h['user-agent'] = add.user_agent;
+  if (add.sniffed) h[':yt_streams'] = JSON.stringify(add.sniffed);
   return h;
 }
 $('#cat').onchange = () => setCategory($('#cat').value);

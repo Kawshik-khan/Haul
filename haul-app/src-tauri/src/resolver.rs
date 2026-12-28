@@ -52,6 +52,7 @@ pub fn all() -> Vec<Box<dyn Resolver>> {
         Box::new(Ipfs),
         Box::new(Buckets),
         Box::new(Sftp),
+        Box::new(StreamManifest),
         Box::new(VideoSites),
         Box::new(Direct),
     ]
@@ -362,6 +363,20 @@ const VIDEO_HOSTS: &[&str] = &[
     "x.com", "twitter.com", "tiktok.com", "instagram.com", "facebook.com", "fb.watch", "reddit.com", "v.redd.it",
     "soundcloud.com", "bilibili.com", "rumble.com", "streamable.com", "bandcamp.com", "mixcloud.com", "ted.com",
 ];
+
+struct StreamManifest;
+impl Resolver for StreamManifest {
+    fn name(&self) -> &'static str { "Streaming video" }
+    fn matches(&self, input: &str, url: Option<&Url>) -> bool {
+        url.is_some_and(|u| u.scheme().starts_with("http")) && crate::stream::looks_like_manifest_url(input)
+    }
+    fn resolve<'a>(&'a self, _: &'a Client, input: &'a str, _: Option<&'a Url>) -> BoxFuture<'a, Result<Resolved>> {
+        Box::pin(async move {
+            let src = if crate::stream::looks_like_dash_url(input) { "DASH stream" } else { "HLS stream" };
+            Ok(Resolved { kind: "video".into(), url: input.into(), source: src.into(), ..Default::default() })
+        })
+    }
+}
 
 struct VideoSites;
 impl Resolver for VideoSites {

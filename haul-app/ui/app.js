@@ -471,16 +471,32 @@ async function pullLaunch() {
   try { launchQueue.push(...await invoke('take_launch')); } catch { /* older build */ }
   nextLaunch();
 }
-if (!PROG) { T.event.listen('haul-launch', pullLaunch); pullLaunch(); }
-if (!PROG) T.webviewWindow.getCurrentWebviewWindow().onDragDropEvent((e) => {
-  const p = e.payload;
-  document.body.classList.toggle('dropping', p.type === 'enter' || p.type === 'over');
-  if (p.type !== 'drop') return;
-  const files = (p.paths || []).filter((f) => /\.torrent$/i.test(f));
-  if (!files.length) { if ((p.paths || []).length) toast('Drop a .torrent file to download it'); return; }
-  launchQueue.push(...files.map((torrent) => ({ torrent })));
+if (!PROG) {
+  T.event.listen('haul-launch', pullLaunch);
+  T.event.listen('haul-open-progress', (ev) => { if (ev.payload != null) openProg(Number(ev.payload)); });
+  pullLaunch();
+}
+// Android Share -> Haul / Magnet intent delivery from MainActivity.kt
+function handleSharedText(raw) {
+  const m = String(raw || '').match(/(?:https?:\/\/|magnet:)[^\s"'<>()[\]]+/i);
+  if (!m) return;
+  launchQueue.push({ url: m[0] });
   nextLaunch();
-});
+}
+window.__haulShareUrl = handleSharedText;
+if (!PROG) {
+  try {
+    T.webviewWindow.getCurrentWebviewWindow().onDragDropEvent((e) => {
+      const p = e.payload;
+      document.body.classList.toggle('dropping', p.type === 'enter' || p.type === 'over');
+      if (p.type !== 'drop') return;
+      const files = (p.paths || []).filter((f) => /\.torrent$/i.test(f));
+      if (!files.length) { if ((p.paths || []).length) toast('Drop a .torrent file to download it'); return; }
+      launchQueue.push(...files.map((torrent) => ({ torrent })));
+      nextLaunch();
+    });
+  } catch { /* mobile WebView has no desktop file drag-drop */ }
+}
 document.addEventListener('paste', (e) => {
   if (e.target.closest('input') || !$('#scrim').hidden) return;
   const t = (e.clipboardData.getData('text') || '').trim();
@@ -497,9 +513,10 @@ function fromBrowser(b) {
 }
 
 // ------------------------------------------------------------ progress window
+const isMobileUi = () => S.settings.mobile === '1' || window.innerWidth <= 768;
 function openProg(id) {
-  // the main window opens the download's own window; that window shows the progress itself
-  if (!PROG) { call('open_progress', { id }); return; }
+  // Desktop opens each download in its own window; mobile shows the in-app progress sheet.
+  if (!PROG && !isMobileUi()) { call('open_progress', { id }); return; }
   S.openId = id; S.tab = 'status'; S.details = false;
   $('#progBar').innerHTML = '';
   openDialog('progDlg');
@@ -562,7 +579,10 @@ function renderProg() {
       <span class="muted" style="font-size:12px">The rider leads the way and moves as fast as the download. This look is used everywhere in Haul.</span></div>`;
   } else {
     const a = (() => { try { return JSON.parse(d.after || '{}'); } catch { return {}; } })();
-    P.innerHTML = `<div class="stack">${[['open', 'Show the file in its folder when done'], ['sleep', 'Put the computer to sleep when done']].map(([k, l]) =>
+    const afterOpts = S.settings.mobile === '1'
+      ? []
+      : [['open', 'Show the file in its folder when done'], ['sleep', 'Put the computer to sleep when done']];
+    P.innerHTML = `<div class="stack">${afterOpts.map(([k, l]) =>
       `<div class="toggle"><span class="grow">${l}</span><button class="sw" role="switch" data-after="${k}" aria-checked="${!!a[k]}" aria-label="${l}"></button></div>`).join('')}
       <span class="muted" style="font-size:12px">${d.checksum_expected ? 'The file will be checked against its checksum.' : 'Haul checks the file automatically when the site publishes a checksum.'}</span></div>`;
   }
@@ -657,43 +677,48 @@ function assocNote(s, a) {
   return `<div class="row2"><div class="muted grow" style="font-size:12px">Another app opens ${other.join(' and ')}. Haul doesn't take that over by itself: pick Haul in Windows Default apps if you want it to.</div><button class="btn ghost small" id="openDefaultApps">Default apps</button></div>`;
 }
 function renderSettings() {
-  const s = S.settings, t = S.tools;
+  const s = S.settings, t = S.tools, mob = s.mobile === '1';
   const sw = (k, label) => `<div class="toggle"><span class="grow">${label}</span><button class="sw" role="switch" data-set="${k}" aria-checked="${s[k] === '1'}" aria-label="${label}"></button></div>`;
   $('#setBody').innerHTML = `
   <div class="card pad set-sec">
     <h3>Downloads</h3>
-    <div class="row2"><label class="field grow"><span>Main download folder (files are sorted into folders by type inside it)</span><input id="setRoot" value="${esc(s.root_dir)}" spellcheck="false"></label><button class="btn ghost" id="setBrowse">Browse</button></div>
+    <div class="row2"><label class="field grow"><span>Main download folder (files are sorted into folders by type inside it)</span><input id="setRoot" value="${esc(s.root_dir)}" spellcheck="false"></label>${mob ? '' : '<button class="btn ghost" id="setBrowse">Browse</button>'}</div>
     <div class="row2">
       <label class="field grow"><span>Connections per download</span><select id="setConns">${[1, 2, 4, 6, 8, 12, 16, 24, 32].map((n) => `<option ${String(n) === s.connections ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="field grow"><span>Downloads at the same time</span><select id="setMax">${[1, 2, 3, 4, 5, 6, 8, 10].map((n) => `<option ${String(n) === s.max_active ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     </div>
     ${sw('auto_checksum', 'Find and check published checksums automatically')}
-    ${sw('close_to_tray', 'Keep running in the tray when the window is closed')}
+    ${mob ? '' : sw('close_to_tray', 'Keep running in the tray when the window is closed')}
     ${sw('http3', 'Use HTTP/3 when a server offers it (falls back by itself if it fails)')}
   </div>
+  ${mob ? `
+  <div class="card pad set-sec">
+    <h3>Share from other apps</h3>
+    <div class="muted" style="font-size:13px">In YouTube, Chrome or any other app, tap <b>Share → Haul</b> to pick a video quality and start downloading immediately.</div>
+  </div>` : `
   <div class="card pad set-sec">
     <h3>Browser</h3>
     <div class="muted" style="font-size:13px">Install the Haul extension in Chrome or Edge, open it, and paste this pairing code. Only the paired extension can send links to Haul: web pages can't.</div>
     <div class="row2"><div class="token grow" id="tokenBox">${esc(s.token || '')}</div><button class="btn ghost" id="copyToken">Copy</button><button class="btn ghost" id="newToken">New code</button></div>
     <div class="muted" style="font-size:12px">Listening on 127.0.0.1:${esc(s.bridge_port)} for the extension only.${s.bridge_error ? ' <span class="warn">' + esc(s.bridge_error) + '</span>' : ''}</div>
-  </div>
+  </div>`}
   <div class="card pad set-sec">
     <h3>Torrents</h3>
-    <div class="toggle"><span class="grow">Open .torrent files and magnet links with Haul</span><button class="sw" role="switch" data-assoc aria-checked="${s.torrent_assoc !== '0'}" aria-label="Open .torrent files and magnet links with Haul"></button></div>
-    ${assocNote(s, S.assoc)}
+    ${mob ? '' : `<div class="toggle"><span class="grow">Open .torrent files and magnet links with Haul</span><button class="sw" role="switch" data-assoc aria-checked="${s.torrent_assoc !== '0'}" aria-label="Open .torrent files and magnet links with Haul"></button></div>${assocNote(s, S.assoc)}`}
     ${sw('seed', 'Keep sharing finished torrents with others')}
     ${s.seed === '1' ? `<div class="row2">
       <label class="field grow"><span>Until it has sent</span><select id="setSeedRatio">${[['1', 'as much as its size'], ['2', 'twice its size'], ['0', 'no limit']].map(([v, l]) => `<option value="${v}" ${s.seed_ratio === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field grow"><span>Or for at most</span><select id="setSeedHours">${[['1', '1 hour'], ['24', '1 day'], ['168', '1 week'], ['0', 'no limit']].map(([v, l]) => `<option value="${v}" ${s.seed_hours === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
-    <div class="muted" style="font-size:12px">Sharing uses your upload speed, and only while Haul is running. Windows may ask to let Haul through the firewall. Remove a torrent from the list to stop sharing it.</div>` : ''}
+    <div class="muted" style="font-size:12px">Sharing uses your upload speed, and only while Haul is running. Remove a torrent from the list to stop sharing it.</div>` : ''}
   </div>
   <div class="card pad set-sec">
     <h3>Video and sound</h3>
-    <div class="toggle"><span class="grow">yt-dlp, reads video pages<br><span class="muted" style="font-size:12px">${t.ytdlp ? esc(t.ytdlp) : 'Not installed'}</span></span><button class="btn ${t.ytdlp ? 'ghost' : 'primary'} small" data-tool="yt-dlp">${t.ytdlp ? 'Update' : 'Get it'}</button></div>
-    <div class="toggle"><span class="grow">ffmpeg, joins video and sound for HD<br><span class="muted" style="font-size:12px">${t.ffmpeg ? esc(t.ffmpeg) : 'Not installed (about 130 MB)'}</span></span><button class="btn ${t.ffmpeg ? 'ghost' : 'primary'} small" data-tool="ffmpeg">${t.ffmpeg ? 'Update' : 'Get it'}</button></div>
+    ${mob ? '<div class="muted" style="font-size:13px">Built-in native engine active: YouTube, HLS (.m3u8), DASH (.mpd) and MP4 muxer work with zero external tools.</div>' : `
+    <div class="toggle"><span class="grow">yt-dlp (optional fallback for extra sites)<br><span class="muted" style="font-size:12px">${t.ytdlp ? esc(t.ytdlp) : 'Not needed for YouTube, HLS or DASH'}</span></span><button class="btn ${t.ytdlp ? 'ghost' : 'primary'} small" data-tool="yt-dlp">${t.ytdlp ? 'Update' : 'Get it'}</button></div>
+    <div class="toggle"><span class="grow">ffmpeg (optional fallback for exotic codecs)<br><span class="muted" style="font-size:12px">${t.ffmpeg ? esc(t.ffmpeg) : 'Built-in MP4 muxer active'}</span></span><button class="btn ${t.ffmpeg ? 'ghost' : 'primary'} small" data-tool="ffmpeg">${t.ffmpeg ? 'Update' : 'Get it'}</button></div>`}
   </div>
-  <div class="muted" style="font-size:12px;padding:0 4px">Haul keeps its list in ${esc(s.data_dir)}\\haul.db</div>`;
+  <div class="muted" style="font-size:12px;padding:0 4px">Haul keeps its list in ${esc(s.data_dir)}${mob ? '/' : '\\'}haul.db</div>`;
 }
 $('#setBody').addEventListener('click', async (e) => {
   const sw = e.target.closest('[data-set]');
@@ -765,9 +790,14 @@ listen('tool-progress', (ev) => {
 (async function init() {
   S.settings = await call('settings');
   S.tools = await call('tools');
+  if (S.settings.mobile === '1') document.body.classList.add('mobile');
   await refresh();
   if (PROG) { if (S.byId.has(PROG)) openProg(PROG); else closeDialogs(); return; }
-  $('#pasteInput').focus();
+  if (Array.isArray(window.__haulPendingShares)) {
+    const queued = window.__haulPendingShares.splice(0);
+    for (const s of queued) handleSharedText(s);
+  }
+  if (S.settings.mobile !== '1') $('#pasteInput').focus();
 })();
 
 // ------------------------------------------------------------ license (3-day trial, then activation)

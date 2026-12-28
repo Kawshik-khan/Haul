@@ -5,7 +5,11 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "android:init": "tauri android init",
+    "android:prepare": "powershell -ExecutionPolicy Bypass -File ./scripts/prepare-android.ps1",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build --apk"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

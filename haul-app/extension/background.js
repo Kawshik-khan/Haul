@@ -59,6 +59,7 @@ async function sendToHaul(info) {
     method: info.method || null,
     body: info.body || null,
     headers: info.headers || null,
+    sniffed: info.sniffed || null,
   };
   const r = await call('/v1/add', body, token);
   await chrome.action.setBadgeText({ text: r.ok ? '' : '!' });
@@ -296,6 +297,7 @@ const MIN_FILE = 256 * 1024; // smaller "videos" are previews, icons and ad pixe
 const PER_TAB = 40;
 
 const key = (tabId) => `media:${tabId}`;
+const ytKey = (tabId) => `yt:${tabId}`;
 const queue = new Map(); // tabId -> promise, so two writes for one tab don't lose each other
 function changeTab(tabId, fn) {
   const next = (queue.get(tabId) || Promise.resolve()).then(async () => {
@@ -306,6 +308,94 @@ function changeTab(tabId, fn) {
   }).catch(() => {});
   queue.set(tabId, next);
   return next;
+}
+function changeYtTab(tabId, fn) {
+  const next = (queue.get(tabId) || Promise.resolve()).then(async () => {
+    const k = ytKey(tabId);
+    const list = (await chrome.storage.session.get({ [k]: [] }))[k];
+    const out = await fn(list);
+    if (out) await chrome.storage.session.set({ [k]: out.slice(-16) });
+  }).catch(() => {});
+  queue.set(tabId, next);
+  return next;
+}
+function isYouTubeUrl(u) {
+  try {
+    const h = new URL(u).hostname.replace(/^www\./, '').toLowerCase();
+    return h === 'youtube.com' || h === 'm.youtube.com' || h === 'music.youtube.com' || h === 'youtu.be';
+  } catch { return false; }
+}
+// Reads live playerResponse metadata & direct URLs from the YouTube page (read-only, MAIN world)
+// and merges them with the googlevideo.com streams Chrome actually requested for this tab.
+async function readYouTubeTab(tabId, tabUrl) {
+  let page = null;
+  if (tabId != null && tabId >= 0) {
+    try {
+      const [res] = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        func: () => {
+          try {
+            const p = document.getElementById('movie_player');
+            const pr = (p && typeof p.getPlayerResponse === 'function' && p.getPlayerResponse()) || window.ytInitialPlayerResponse;
+            if (!pr || !pr.videoDetails) return null;
+            const vd = pr.videoDetails;
+            const sd = pr.streamingData || {};
+            const streams = [];
+            for (const [arr, prog] of [[sd.formats || [], true], [sd.adaptiveFormats || [], false]]) {
+              for (const f of arr) {
+                if (!f || !f.url) continue;
+                const mime = String(f.mimeType || '');
+                streams.push({
+                  url: f.url,
+                  itag: Number(f.itag) || null,
+                  mime,
+                  width: Number(f.width) || null,
+                  height: Number(f.height) || null,
+                  fps: Number(f.fps) || null,
+                  bitrate: Number(f.averageBitrate || f.bitrate) || null,
+                  content_length: f.contentLength ? Number(f.contentLength) : null,
+                  has_video: prog || mime.startsWith('video/') || !!f.height,
+                  has_audio: prog || mime.startsWith('audio/'),
+                });
+              }
+            }
+            const thumbs = vd.thumbnail && vd.thumbnail.thumbnails;
+            return {
+              video_id: vd.videoId || null,
+              title: vd.title || null,
+              uploader: vd.author || null,
+              duration: vd.lengthSeconds ? Number(vd.lengthSeconds) : null,
+              thumbnail: thumbs && thumbs.length ? thumbs[thumbs.length - 1].url : null,
+              hls_manifest_url: sd.hlsManifestUrl || null,
+              dash_manifest_url: sd.dashManifestUrl || null,
+              streams,
+            };
+          } catch { return null; }
+        },
+      });
+      if (res && res.result) page = res.result;
+    } catch {}
+  }
+  const sniffed = (tabId != null && tabId >= 0)
+    ? ((await chrome.storage.session.get({ [ytKey(tabId)]: [] }))[ytKey(tabId)] || [])
+    : [];
+  if (!page && !sniffed.length) return null;
+  const byItag = new Map();
+  for (const s of (page && page.streams) || []) byItag.set(s.itag || s.url, s);
+  for (const s of sniffed) byItag.set(s.itag || s.url, s); // prefer live browser-requested streams
+  return {
+    video_id: (page && page.video_id) || null,
+    title: (page && page.title) || null,
+    uploader: (page && page.uploader) || null,
+    duration: (page && page.duration) || null,
+    thumbnail: (page && page.thumbnail) || null,
+    hls_manifest_url: (page && page.hls_manifest_url) || null,
+    dash_manifest_url: (page && page.dash_manifest_url) || null,
+    user_agent: navigator.userAgent,
+    cookies: tabUrl ? (await cookieHeader(tabUrl)) || null : null,
+    streams: [...byItag.values()],
+  };
 }
 
 function mediaKind(url, type) {
@@ -340,10 +430,35 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
   if (d.tabId < 0 || d.statusCode < 200 || d.statusCode >= 300) return;
   let url;
   try { url = new URL(d.url); } catch { return; }
-  if (!/^https?:$/.test(url.protocol) || SKIP_HOSTS.test(url.hostname)) return;
+  if (!/^https?:$/.test(url.protocol)) return;
   const head = {};
   for (const x of d.responseHeaders || []) head[x.name.toLowerCase()] = x.value || '';
   const type = (head['content-type'] || '').toLowerCase().split(';')[0].trim();
+
+  // Capture live YouTube googlevideo.com streams (already authorized & deciphered by Chrome)
+  if (/(^|\.)googlevideo\.com$/.test(url.hostname) && url.pathname.includes('/videoplayback')) {
+    if (url.searchParams.get('ump') === '1' || url.searchParams.get('sabr') === '1') return;
+    const itag = Number(url.searchParams.get('itag')) || null;
+    const mime = url.searchParams.get('mime') || type || '';
+    const clen = Number(url.searchParams.get('clen')) || Number((head['content-range'] || '').split('/')[1]) || 0;
+    for (const p of ['range', 'rn', 'rbuf', 'alr', 'cver']) url.searchParams.delete(p);
+    const clean = url.href;
+    changeYtTab(d.tabId, async (list) => {
+      const next = list.filter((x) => (itag ? x.itag !== itag : x.url !== clean));
+      next.push({
+        url: clean,
+        itag,
+        mime,
+        content_length: clen || null,
+        has_video: mime.startsWith('video/'),
+        has_audio: mime.startsWith('audio/'),
+      });
+      return next;
+    });
+    return;
+  }
+
+  if (SKIP_HOSTS.test(url.hostname)) return;
   const kind = mediaKind(url, type);
   if (!kind) return;
   // a player asks for a file in byte ranges: the whole size is after the slash
@@ -365,11 +480,28 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
   });
 }, { urls: ['http://*/*', 'https://*/*'], types: ['media', 'xmlhttprequest', 'other'] }, ['responseHeaders']);
 
-// a new page in the tab starts a new list
+// a new page in the tab starts a new list (including SPA navigations like YouTube switching videos)
 chrome.webRequest.onBeforeRequest.addListener((d) => {
-  if (d.tabId >= 0) changeTab(d.tabId, () => []);
+  if (d.tabId >= 0) {
+    changeTab(d.tabId, () => []);
+    changeYtTab(d.tabId, () => []);
+  }
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] });
-chrome.tabs.onRemoved.addListener((tabId) => { queue.delete(tabId); chrome.storage.session.remove(key(tabId)).catch(() => {}); });
+const lastTabUrl = new Map();
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (!info.url) return;
+  const clean = info.url.split('#')[0];
+  if (lastTabUrl.get(tabId) !== clean) {
+    lastTabUrl.set(tabId, clean);
+    changeTab(tabId, () => []);
+    changeYtTab(tabId, () => []);
+  }
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  queue.delete(tabId);
+  lastTabUrl.delete(tabId);
+  chrome.storage.session.remove([key(tabId), ytKey(tabId)]).catch(() => {});
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // Chrome stops an idle service worker after 30 s, which would drop a slow yt-dlp read
@@ -387,10 +519,25 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const s = await settings();
       reply({ ...(s.token ? await call('/v1/ping', null, s.token, 1500) : { ok: false, error: 'Not paired' }), catchDownloads: s.catchDownloads, paired: !!s.token });
     } else if (msg.type === 'formats') {
-      // from the button on videos: reading a page with yt-dlp can take a while
+      // Native HLS/DASH/YouTube fast-path responds in milliseconds; yt-dlp fallback can take longer
       const { token } = await settings();
       if (!token) return reply({ ok: false, status: 401 });
-      reply(await call('/v1/formats', { url: msg.url, referrer: msg.referrer || null }, token, 100000));
+      const tabId = sender.tab?.id;
+      const sniffed = msg.sniffed || (isYouTubeUrl(msg.url) ? await readYouTubeTab(tabId, msg.url) : null);
+      const cookies = msg.url.startsWith('http') ? (await cookieHeader(msg.url)) || null : null;
+      const r = await call('/v1/formats', {
+        url: msg.url,
+        referrer: msg.referrer || null,
+        cookies,
+        user_agent: navigator.userAgent,
+        sniffed,
+      }, token, 100000);
+      reply(sniffed ? { ...r, sniffed } : r);
+    } else if (msg.type === 'ytMeta') {
+      const tabId = msg.tabId ?? sender.tab?.id;
+      const url = msg.url || sender.tab?.url || '';
+      const sniffed = isYouTubeUrl(url) ? await readYouTubeTab(tabId, url) : null;
+      reply({ ok: !!sniffed, sniffed });
     } else if (msg.type === 'streams') {
       const tabId = sender.tab?.id;
       if (tabId == null) return reply({ ok: true, streams: [] });
