@@ -77,8 +77,41 @@ pub fn category(name: &str) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 pub fn default_root() -> PathBuf {
     dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"))
+}
+
+/// Platform-safe default download root:
+/// - Desktop: user's Downloads folder
+/// - Android: `/storage/emulated/0/Download/Haul` when writable, else Tauri's download_dir or `<data_dir>/Downloads`
+pub fn default_root_for(data_dir: &Path, tauri_dl: Option<PathBuf>) -> PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        let pub_dl = PathBuf::from("/storage/emulated/0/Download/Haul");
+        if std::fs::create_dir_all(&pub_dl).is_ok() {
+            let probe = pub_dl.join(".haul_probe");
+            if std::fs::write(&probe, b"ok").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return pub_dl;
+            }
+        }
+        if let Some(d) = tauri_dl {
+            let h = d.join("Haul");
+            if std::fs::create_dir_all(&h).is_ok() {
+                return h;
+            }
+        }
+        let fallback = data_dir.join("Downloads");
+        let _ = std::fs::create_dir_all(&fallback);
+        return fallback;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        tauri_dl.or_else(dirs::download_dir).unwrap_or_else(|| {
+            dirs::home_dir().map(|h| h.join("Downloads")).unwrap_or_else(|| data_dir.join("Downloads"))
+        })
+    }
 }
 
 pub fn ext_for_mime(mime: &str) -> Option<&'static str> {

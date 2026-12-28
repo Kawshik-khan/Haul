@@ -246,16 +246,16 @@
       setMenu(note(title, text, 'Try again', () => openMenu(true)));
       return;
     }
-    drawList(r.video, direct, r.url);
+    drawList(r.video, direct, r.url, null, r.sniffed || null);
   }
   let items = [];
-  function drawList(video, direct, url = pageKey(), directSize = null) {
+  function drawList(video, direct, url = pageKey(), directSize = null, sniffed = null) {
     const title = video.title || document.title;
     items = (video.options || []).map((o) => {
       const h = parseInt(o.label, 10);
       const hd = h >= 2160 ? '' : h >= 720 ? ' HD' : '';
       const q = o.label === 'Sound only' ? 'Sound only' : `${o.label}${hd}`;
-      return { url, format: o.format, quality: `${q}, ${o.detail.toLowerCase()}`, q, size: o.size, title };
+      return { url, format: o.format, quality: `${q}, ${o.detail.toLowerCase()}`, q, size: o.size, title, sniffed };
     });
     if (direct && !/^blob:/.test(direct) && !items.length) items.push({ url: direct, format: null, quality: 'The file the page is playing', q: 'Direct file', size: directSize, title, direct: true });
     if (!items.length) {
@@ -284,7 +284,7 @@
       type: 'send',
       info: it.direct
         ? { url: it.url, referrer: location.href, filename: null, pageTitle: it.title }
-        : { url: it.url, referrer: location.href, kind: 'video', format_id: it.format, quality: it.quality, filename: it.title, size: it.size, pageTitle: it.title },
+        : { url: it.url, referrer: location.href, kind: 'video', format_id: it.format, quality: it.quality, filename: it.title, size: it.size, pageTitle: it.title, sniffed: it.sniffed || null },
     });
     if (!r || !r.ok) { menuOpen = true; $('menu').hidden = false; setMenu(note('Could not reach Haul.', (r && r.error) || 'Start Haul and try again.')); }
   });

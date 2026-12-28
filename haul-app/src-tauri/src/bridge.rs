@@ -13,6 +13,7 @@ use axum::{
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+#[cfg(desktop)]
 use tauri::Manager;
 
 pub const DEFAULT_PORT: i64 = 47321;
@@ -46,6 +47,9 @@ pub struct BrowserAdd {
     /// the browser's own request headers, for links that need more than cookies and a referrer
     #[serde(default)]
     pub headers: Option<std::collections::HashMap<String, String>>,
+    /// browser-sniffed YouTube stream URLs & player metadata for zero-yt-dlp fast-path
+    #[serde(default)]
+    pub sniffed: Option<crate::youtube::SniffedYouTube>,
 }
 
 fn allowed_origin(h: &HeaderMap) -> Result<Option<String>, ()> {
@@ -112,11 +116,17 @@ async fn add(State(eng): State<Arc<Engine>>, h: HeaderMap, Json(req): Json<Brows
     with_cors(Json(serde_json::json!({"ok": true})).into_response(), origin)
 }
 
+#[allow(dead_code)]
 fn show_window(eng: &Engine) {
+    #[cfg(desktop)]
     if let Some(w) = eng.app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+    }
+    #[cfg(mobile)]
+    {
+        let _ = eng;
     }
 }
 
@@ -199,6 +209,12 @@ struct FormatsReq {
     url: String,
     /// the page the video plays on: some video servers only answer when it's sent
     referrer: Option<String>,
+    #[serde(default)]
+    cookies: Option<String>,
+    #[serde(default)]
+    user_agent: Option<String>,
+    #[serde(default)]
+    sniffed: Option<crate::youtube::SniffedYouTube>,
 }
 
 /// The qualities on a video page, for the button the extension puts on videos.
@@ -210,7 +226,16 @@ async fn formats(State(eng): State<Arc<Engine>>, h: HeaderMap, Json(r): Json<For
     if !r.url.starts_with("http") {
         return with_cors(Json(serde_json::json!({"ok": false, "error": "bad link"})).into_response(), origin);
     }
-    let body = match crate::video::probe(&eng, &r.url, r.referrer.as_deref()).await {
+    let body = match crate::video::probe_with_context(
+        &eng,
+        &r.url,
+        r.referrer.as_deref(),
+        r.cookies.as_deref(),
+        r.user_agent.as_deref(),
+        r.sniffed.as_ref(),
+    )
+    .await
+    {
         Ok(v) => serde_json::json!({"ok": true, "video": v}),
         Err(e) => {
             let msg = format!("{e:#}");

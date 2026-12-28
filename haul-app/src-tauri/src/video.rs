@@ -1,9 +1,11 @@
-//! Video pages through yt-dlp (and ffmpeg to join video and sound), run next to the app.
-//! Haul can fetch both tools itself, into its own folder, the first time they are needed.
+//! Video pages: native Rust HLS/DASH + MP4 muxer and YouTube InnerTube/browser-sniffed fast-path
+//! work out of the box with zero external tools. yt-dlp and ffmpeg remain available as optional
+//! fallbacks for extra sites.
 
 use crate::{
     db::Download,
     engine::{Engine, Job, Piece, ProgressEvent},
+    stream, youtube,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use futures_util::StreamExt;
@@ -22,25 +24,45 @@ use tokio::{
     process::Command,
 };
 
+#[cfg(desktop)]
 const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+#[cfg(desktop)]
 const FFMPEG_URL: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
 
+#[allow(dead_code)]
 pub fn bin_dir(eng: &Engine) -> PathBuf {
     eng.data_dir.join("bin")
 }
 
+#[cfg(desktop)]
 fn on_path(exe: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(exe)).find(|f| f.is_file()))
 }
 
 pub fn ytdlp(eng: &Engine) -> Option<PathBuf> {
-    let own = bin_dir(eng).join("yt-dlp.exe");
-    if own.is_file() { Some(own) } else { on_path("yt-dlp.exe") }
+    #[cfg(mobile)]
+    {
+        let _ = eng;
+        return None;
+    }
+    #[cfg(desktop)]
+    {
+        let own = bin_dir(eng).join("yt-dlp.exe");
+        if own.is_file() { Some(own) } else { on_path("yt-dlp.exe") }
+    }
 }
 
 pub fn ffmpeg(eng: &Engine) -> Option<PathBuf> {
-    let own = bin_dir(eng).join("ffmpeg.exe");
-    if own.is_file() { Some(own) } else { on_path("ffmpeg.exe") }
+    #[cfg(mobile)]
+    {
+        let _ = eng;
+        return None;
+    }
+    #[cfg(desktop)]
+    {
+        let own = bin_dir(eng).join("ffmpeg.exe");
+        if own.is_file() { Some(own) } else { on_path("ffmpeg.exe") }
+    }
 }
 
 #[derive(Serialize)]
@@ -72,8 +94,15 @@ struct ToolProgress {
     phase: String,
 }
 
-/// Download yt-dlp or ffmpeg into Haul's own folder.
+/// Download yt-dlp or ffmpeg into Haul's own folder (desktop only).
 pub async fn install(eng: &Arc<Engine>, tool: &str) -> Result<()> {
+    #[cfg(mobile)]
+    {
+        let _ = (eng, tool);
+        bail!("Built-in YouTube, HLS, DASH and MP4 engine is already active on mobile");
+    }
+    #[cfg(desktop)]
+    {
     let dir = bin_dir(eng);
     tokio::fs::create_dir_all(&dir).await?;
     let (url, file) = match tool {
@@ -121,9 +150,10 @@ pub async fn install(eng: &Arc<Engine>, tool: &str) -> Result<()> {
     }
     let _ = eng.app.emit("tool-progress", ToolProgress { tool: tool.into(), got, total, phase: "Ready".into() });
     Ok(())
+    }
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct VideoOption {
     pub format: String,
     pub label: String,
@@ -146,6 +176,59 @@ fn fsize(f: &Value) -> Option<i64> {
 }
 
 pub async fn probe(eng: &Arc<Engine>, url: &str, referer: Option<&str>) -> Result<VideoInfo> {
+    probe_with_context(eng, url, referer, None, None, None).await
+}
+
+pub async fn probe_with_context(
+    eng: &Arc<Engine>,
+    url: &str,
+    referer: Option<&str>,
+    cookies: Option<&str>,
+    user_agent: Option<&str>,
+    sniffed: Option<&youtube::SniffedYouTube>,
+) -> Result<VideoInfo> {
+    let mut headers = HashMap::new();
+    if let Some(r) = referer.filter(|r| r.starts_with("http")) {
+        headers.insert("referer".into(), r.to_string());
+    }
+    if let Some(c) = cookies.filter(|c| !c.is_empty()) {
+        headers.insert("cookie".into(), c.to_string());
+    }
+    if let Some(ua) = user_agent.filter(|u| !u.is_empty()) {
+        headers.insert("user-agent".into(), ua.to_string());
+    }
+
+    // 1. Native HLS (.m3u8) / DASH (.mpd) fast-path: zero yt-dlp, zero ffmpeg
+    if stream::looks_like_manifest_url(url) {
+        return stream::probe_video_info(url, &headers).await;
+    }
+
+    // 2. Native YouTube fast-path (browser-sniffed + InnerTube): zero yt-dlp, zero ffmpeg
+    if youtube::is_youtube_url(url) || sniffed.is_some() {
+        match youtube::probe_native(url, sniffed).await {
+            Ok(resolved) => return Ok(youtube::to_video_info(&resolved)),
+            Err(native_err) => {
+                // Fall back to yt-dlp only if it's already installed; otherwise surface native error
+                if ytdlp(eng).is_some() {
+                    if let Ok(info) = probe_ytdlp(eng, url, referer).await {
+                        return Ok(info);
+                    }
+                }
+                return Err(native_err);
+            }
+        }
+    }
+
+    // 3. Extensionless HLS/DASH URLs sniffed from browser tabs (e.g. /manifest?token=...)
+    if let Ok(info) = stream::probe_video_info(url, &headers).await {
+        return Ok(info);
+    }
+
+    // 4. Optional fallback to yt-dlp for other video websites (Instagram, TikTok, Vimeo HTML pages, etc.)
+    probe_ytdlp(eng, url, referer).await
+}
+
+async fn probe_ytdlp(eng: &Arc<Engine>, url: &str, referer: Option<&str>) -> Result<VideoInfo> {
     let exe = ytdlp(eng).ok_or_else(|| anyhow!("NEED_YTDLP"))?;
     let mut c = cmd(&exe);
     c.args(["-J", "--no-playlist", "--no-warnings"]);
@@ -220,7 +303,44 @@ fn num(s: &str) -> Option<f64> {
     s.trim().parse::<f64>().ok()
 }
 
+fn looks_like_ytdlp_video_fmt(fmt: &str) -> bool {
+    !fmt.is_empty() && !fmt.starts_with("native:") && !fmt.starts_with("ba")
+}
+
 pub async fn run(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result<()> {
+    let fmt = d.format_id.as_deref().unwrap_or("");
+
+    // 1. Native HLS / DASH + pure-Rust MP4 muxer (zero yt-dlp / zero ffmpeg)
+    if fmt.starts_with("native:hls:") || fmt.starts_with("native:dash:") || stream::looks_like_manifest_url(&d.url) {
+        return stream::run_native(eng, d, job).await;
+    }
+
+    // 2. Native YouTube fast-path (InnerTube + browser-sniffed + pure-Rust MP4 muxer)
+    if fmt.starts_with("native:yt:") || (youtube::is_youtube_url(&d.url) && !looks_like_ytdlp_video_fmt(fmt)) {
+        match youtube::run_native(eng, d, job).await {
+            Ok(()) => return Ok(()),
+            Err(e) if !job.cancel.is_cancelled() && ytdlp(eng).is_some() => {
+                // Transparent fallback to yt-dlp if installed and native YouTube hit a restriction
+                let _ = e;
+                return run_ytdlp(eng, d, job).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
+    // 3. Extensionless HLS/DASH URL when yt-dlp is not installed (or sniffed stream)
+    if fmt.is_empty() {
+        let headers: HashMap<String, String> = serde_json::from_str(&d.headers).unwrap_or_default();
+        if stream::probe_manifest(&d.url, &headers).await.is_ok() {
+            return stream::run_native(eng, d, job).await;
+        }
+    }
+
+    // 4. Optional yt-dlp fallback for other sites
+    run_ytdlp(eng, d, job).await
+}
+
+async fn run_ytdlp(eng: &Arc<Engine>, d: &Download, job: &Arc<Job>) -> Result<()> {
     // First exactly as the quality list was read: without the browser's cookies. Signed-in
     // YouTube cookies make yt-dlp see fewer formats, so the picked quality "is not available".
     // Cookies are used only when the site says it needs a signed-in user.

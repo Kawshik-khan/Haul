@@ -57,6 +57,7 @@ pub struct Engine {
     pub db: Db,
     pub app: AppHandle,
     pub data_dir: PathBuf,
+    pub default_root_dir: PathBuf,
     /// trial / activation state; when locked nothing new starts
     pub license: crate::license::License,
     jobs: Mutex<HashMap<i64, Arc<Job>>>,
@@ -131,7 +132,7 @@ pub struct AddResult {
 }
 
 impl Engine {
-    pub fn new(app: AppHandle, data_dir: PathBuf) -> Result<Arc<Self>> {
+    pub fn new(app: AppHandle, data_dir: PathBuf, default_root_dir: PathBuf) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&data_dir)?;
         let db = Db::open(&data_dir.join("haul.db"))?;
         if db.setting("token").is_none() {
@@ -142,6 +143,7 @@ impl Engine {
             db,
             app,
             data_dir: data_dir.clone(),
+            default_root_dir,
             license,
             jobs: Mutex::new(HashMap::new()),
             live: Mutex::new(HashMap::new()),
@@ -155,7 +157,7 @@ impl Engine {
     }
 
     pub fn root_dir(&self) -> PathBuf {
-        self.db.setting("root_dir").map(PathBuf::from).unwrap_or_else(util::default_root)
+        self.db.setting("root_dir").map(PathBuf::from).unwrap_or_else(|| self.default_root_dir.clone())
     }
 
     pub fn changed(&self) {
@@ -272,7 +274,10 @@ impl Engine {
         tauri::async_runtime::spawn(async move {
             let res = match d.kind.as_str() {
                 "video" => crate::video::run(&me, &d, &job).await,
+                #[cfg(desktop)]
                 "sftp" => crate::sftp::run(&me, &d, &job).await,
+                #[cfg(not(desktop))]
+                "sftp" => Err(anyhow!("SFTP downloads are available on desktop builds")),
                 #[cfg(feature = "torrent")]
                 "torrent" => crate::torrent::run(&me, &d, &job).await,
                 #[cfg(not(feature = "torrent"))]
@@ -356,6 +361,8 @@ impl Engine {
         if delete_files && d.kind != "torrent" {
             let dir = Path::new(&d.save_dir);
             let _ = std::fs::remove_file(dir.join(format!("{}.part", d.file_name)));
+            let _ = std::fs::remove_dir_all(crate::stream::seg_work_dir(&d));
+            let _ = std::fs::remove_dir_all(crate::youtube::yt_work_dir(&d));
             if d.status == "done" {
                 let _ = std::fs::remove_file(dir.join(&d.file_name));
             }
@@ -414,10 +421,13 @@ impl Engine {
 
     pub fn after_done(self: &Arc<Self>, d: &Download, path: &Path) {
         let after: serde_json::Value = serde_json::from_str(&d.after).unwrap_or_default();
+        #[cfg(desktop)]
         if after.get("open").and_then(|v| v.as_bool()).unwrap_or(false) {
             use tauri_plugin_opener::OpenerExt;
             let _ = self.app.opener().reveal_item_in_dir(path);
         }
+        #[cfg(not(desktop))]
+        let _ = path;
         if after.get("sleep").and_then(|v| v.as_bool()).unwrap_or(false) {
             let me = self.clone();
             tauri::async_runtime::spawn(async move {

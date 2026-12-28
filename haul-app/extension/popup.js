@@ -133,14 +133,19 @@ $('#files').addEventListener('click', async (e) => {
 });
 $('#showAll').onclick = () => { showAllFiles = !showAllFiles; renderTab(); };
 
-async function sendTab(kind, btn) {
+async function sendTab(kind, btn, extra = {}) {
   btn.disabled = true;
-  const r = await msg({ type: 'send', info: { url: tab.url, referrer: tab.url, kind, pageTitle: tab.title } });
+  let sniffed = null;
+  if (kind === 'video' && tab && /(^|\.)(youtube\.com|youtu\.be)$/.test(host)) {
+    const ym = await msg({ type: 'ytMeta', tabId: tab.id, url: tab.url }).catch(() => null);
+    if (ym && ym.sniffed) sniffed = ym.sniffed;
+  }
+  const r = await msg({ type: 'send', info: { url: tab.url, referrer: tab.url, kind, pageTitle: tab.title, sniffed, ...extra } });
   btn.disabled = false;
   if (r.ok) window.close(); else toast(r.error || 'Could not reach Haul');
 }
 $('#grabVideo').onclick = (e) => sendTab('video', e.currentTarget);
-$('#grabSound').onclick = (e) => sendTab('video', e.currentTarget);
+$('#grabSound').onclick = (e) => sendTab('video', e.currentTarget, { format_id: 'ba[ext=m4a]/ba', quality: 'Sound only' });
 $('#sendPage').onclick = (e) => sendTab(null, e.currentTarget);
 
 // ------------------------------------------------------------------ downloads in Haul

@@ -4,29 +4,38 @@ mod checksum;
 mod db;
 mod engine;
 mod license;
+mod mp4mux;
 mod resolver;
+#[cfg(desktop)]
 mod selftest;
+#[cfg(desktop)]
 mod sftp;
+mod stream;
 #[cfg(feature = "torrent")]
 mod torrent;
 mod util;
 mod video;
+mod youtube;
 
 use engine::{AddRequest, AddResult, Engine};
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}};
+use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    WindowEvent,
 };
 use tauri_plugin_opener::OpenerExt;
 
 /// Links the browser sent while the window was still loading.
 pub struct Pending(pub Mutex<HashMap<u64, bridge::BrowserAdd>>);
+#[cfg(desktop)]
 static NEXT_WINDOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// IDM-style: every link from the browser gets its own small "Download File Info" window,
 /// apart from the main window. After Start it turns into that download's progress window.
+#[cfg(desktop)]
 pub fn open_save_window(app: &AppHandle, add: bridge::BrowserAdd) {
     let n = NEXT_WINDOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     if let Some(p) = app.try_state::<Pending>() {
@@ -57,10 +66,16 @@ pub fn open_save_window(app: &AppHandle, add: bridge::BrowserAdd) {
     });
 }
 
+#[cfg(mobile)]
+pub fn open_save_window(app: &AppHandle, add: bridge::BrowserAdd) {
+    queue_launch(app, vec![serde_json::json!({ "url": add.url })]);
+}
+
 /// .torrent files and magnet links Haul was opened with (Explorer, a browser), until the main
 /// window picks them up: at start the window may not be listening yet.
 pub struct Launch(pub Mutex<Vec<serde_json::Value>>);
 
+#[cfg(desktop)]
 fn launch_items(args: &[String], cwd: &str) -> Vec<serde_json::Value> {
     args.iter()
         .skip(1)
@@ -89,6 +104,36 @@ fn queue_launch(app: &AppHandle, items: Vec<serde_json::Value>) {
     show_main(app);
     let _ = app.emit_to("main", "haul-launch", ());
 }
+
+/// Extract the first downloadable URL (http/https/magnet) from shared text (e.g. Android Share Sheet).
+pub fn extract_shared_url(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    for token in trimmed.split_whitespace() {
+        let cleaned = token.trim_matches(|c: char| matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | '[' | ']' | ',' | ';'));
+        let lower = cleaned.to_ascii_lowercase();
+        if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("magnet:") {
+            return Some(cleaned.to_string());
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn receive_share(app: AppHandle, text: String) -> Option<String> {
+    let url = extract_shared_url(&text)?;
+    queue_launch(&app, vec![serde_json::json!({ "url": url })]);
+    Some(url)
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn selftest_note(_v: String) {}
+
+#[cfg(desktop)]
+use selftest::selftest_note;
 
 #[tauri::command]
 fn take_launch(l: State<Launch>) -> Vec<serde_json::Value> {
@@ -125,7 +170,15 @@ async fn set_assoc(eng: Eng<'_>, on: bool) -> Res<assoc::Status> {
 /// Windows' Default apps page, where the user can pick Haul for .torrent and magnet.
 #[tauri::command]
 fn open_default_apps(app: AppHandle) -> Res<()> {
-    app.opener().open_url("ms-settings:defaultapps", None::<&str>).map_err(e)
+    #[cfg(windows)]
+    {
+        app.opener().open_url("ms-settings:defaultapps", None::<&str>).map_err(e)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("Default apps settings are available on Windows only".into())
+    }
 }
 
 /// Opens a contact link from the pricing page. Web, mail and phone links only,
@@ -230,8 +283,8 @@ fn set_after(eng: Eng, id: i64, after: serde_json::Value) -> Res<()> {
 #[tauri::command]
 fn settings(eng: Eng) -> Res<HashMap<String, String>> {
     let mut s = eng.db.settings().map_err(ea)?;
-    s.entry("root_dir".into()).or_insert_with(|| util::default_root().to_string_lossy().into_owned());
-    s.entry("connections".into()).or_insert_with(|| "8".into());
+    s.entry("root_dir".into()).or_insert_with(|| eng.default_root_dir.to_string_lossy().into_owned());
+    s.entry("connections".into()).or_insert_with(|| if cfg!(mobile) { "6" } else { "8" }.into());
     s.entry("max_active".into()).or_insert_with(|| "3".into());
     s.entry("auto_checksum".into()).or_insert_with(|| "1".into());
     s.entry("bridge_port".into()).or_insert_with(|| bridge::DEFAULT_PORT.to_string());
@@ -244,6 +297,7 @@ fn settings(eng: Eng) -> Res<HashMap<String, String>> {
     s.entry("seed_ratio".into()).or_insert_with(|| "1".into());
     s.entry("seed_hours".into()).or_insert_with(|| "24".into());
     s.insert("data_dir".into(), eng.data_dir.to_string_lossy().into_owned());
+    s.insert("mobile".into(), if cfg!(mobile) { "1" } else { "0" }.into());
     Ok(s)
 }
 
@@ -290,12 +344,12 @@ fn open_file(app: AppHandle, eng: Eng, id: i64) -> Res<()> {
 #[tauri::command]
 fn open_folder(app: AppHandle, eng: Eng, id: i64) -> Res<()> {
     let p = path_of(&eng, id)?;
+    #[cfg(desktop)]
     if p.exists() {
-        app.opener().reveal_item_in_dir(p).map_err(e)
-    } else {
-        let d = eng.db.get(id).map_err(ea)?;
-        app.opener().open_path(d.save_dir, None::<&str>).map_err(e)
+        return app.opener().reveal_item_in_dir(p).map_err(e);
     }
+    let d = eng.db.get(id).map_err(ea)?;
+    app.opener().open_path(d.save_dir, None::<&str>).map_err(e)
 }
 
 #[tauri::command]
@@ -375,35 +429,44 @@ fn open_main(app: AppHandle) {
 
 /// IDM-style: a download's progress window is its own window on the desktop, apart from the
 /// main window (one per download; opening it again brings the open one to the front).
+/// On mobile, opens the in-app progress sheet inside the main window instead.
 #[tauri::command]
 fn open_progress(app: AppHandle, id: i64) {
-    let label = format!("prog-{id}");
-    if let Some(w) = app.get_webview_window(&label) {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+    #[cfg(mobile)]
+    {
+        let _ = app.emit_to("main", "haul-open-progress", id);
         return;
     }
-    // windows must be made off the thread that handles the request
-    tauri::async_runtime::spawn(async move {
-        let built = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?prog={id}").into()))
-            .title("Haul")
-            .inner_size(620.0, 420.0)
-            .resizable(false)
-            .maximizable(false)
-            .minimizable(true)
-            .transparent(true)
-            .effects(tauri::utils::config::WindowEffectsConfig {
-                effects: vec![tauri::window::Effect::Acrylic],
-                ..Default::default()
-            })
-            .center()
-            .focused(true)
-            .build();
-        if let Ok(w) = built {
+    #[cfg(desktop)]
+    {
+        let label = format!("prog-{id}");
+        if let Some(w) = app.get_webview_window(&label) {
+            let _ = w.show();
+            let _ = w.unminimize();
             let _ = w.set_focus();
+            return;
         }
-    });
+        // windows must be made off the thread that handles the request
+        tauri::async_runtime::spawn(async move {
+            let built = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?prog={id}").into()))
+                .title("Haul")
+                .inner_size(620.0, 420.0)
+                .resizable(false)
+                .maximizable(false)
+                .minimizable(true)
+                .transparent(true)
+                .effects(tauri::utils::config::WindowEffectsConfig {
+                    effects: vec![tauri::window::Effect::Acrylic],
+                    ..Default::default()
+                })
+                .center()
+                .focused(true)
+                .build();
+            if let Ok(w) = built {
+                let _ = w.set_focus();
+            }
+        });
+    }
 }
 
 #[tauri::command]
@@ -412,10 +475,15 @@ fn quit(app: AppHandle) {
 }
 
 fn show_main(app: &AppHandle) {
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
     }
 }
 
@@ -423,13 +491,15 @@ fn show_main(app: &AppHandle) {
 pub fn run() {
     let mut b = tauri::Builder::default();
     // a self-test runs beside the Haul the user has open, with its own data folder
+    #[cfg(desktop)]
     if std::env::var_os("HAUL_SELFTEST").is_none() {
         b = b.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             show_main(app);
             queue_launch(app, launch_items(&args, &cwd));
         }));
     }
-    b.plugin(tauri_plugin_dialog::init())
+    b = b
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Pending(Mutex::new(HashMap::new())))
         .manage(Launch(Mutex::new(Vec::new())))
@@ -438,16 +508,22 @@ pub fn run() {
                 Some(d) => PathBuf::from(d),
                 None => app.path().app_data_dir()?,
             };
-            let eng = Engine::new(app.handle().clone(), data_dir)?;
+            let default_root = util::default_root_for(&data_dir, app.path().download_dir().ok());
+            let eng = Engine::new(app.handle().clone(), data_dir, default_root)?;
             app.manage(eng.clone());
+            #[cfg(desktop)]
             tauri::async_runtime::spawn(bridge::serve(eng.clone()));
             license::spawn(eng.clone());
             eng.kick();
             // opened from Explorer or a browser with a .torrent file or a magnet link
-            let args: Vec<String> = std::env::args().collect();
-            let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-            app.state::<Launch>().0.lock().unwrap().extend(launch_items(&args, &cwd));
+            #[cfg(desktop)]
+            {
+                let args: Vec<String> = std::env::args().collect();
+                let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+                app.state::<Launch>().0.lock().unwrap().extend(launch_items(&args, &cwd));
+            }
             // keep Haul's file types pointing at this copy (it may have moved); never in a self-test
+            #[cfg(windows)]
             if std::env::var_os("HAUL_SELFTEST").is_none() && eng.setting_i64("torrent_assoc", 1) != 0 {
                 if let Ok(exe) = std::env::current_exe() {
                     tauri::async_runtime::spawn_blocking(move || {
@@ -455,34 +531,41 @@ pub fn run() {
                     });
                 }
             }
+            #[cfg(desktop)]
             if let Ok(urls) = std::env::var("HAUL_SELFTEST") {
                 tauri::async_runtime::spawn(selftest::run(eng.clone(), urls));
             }
 
-            let show = MenuItem::with_id(app, "show", "Show Haul", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
-            let mut tray = TrayIconBuilder::new()
-                .tooltip("Haul")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, ev| match ev.id.as_ref() {
-                    "show" => show_main(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, ev| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                        show_main(tray.app_handle());
-                    }
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
+            #[cfg(desktop)]
+            {
+                let show = MenuItem::with_id(app, "show", "Show Haul", true, None::<&str>)?;
+                let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&show, &quit])?;
+                let mut tray = TrayIconBuilder::new()
+                    .tooltip("Haul")
+                    .menu(&menu)
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app, ev| match ev.id.as_ref() {
+                        "show" => show_main(app),
+                        "quit" => app.exit(0),
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, ev| {
+                        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                            show_main(tray.app_handle());
+                        }
+                    });
+                if let Some(icon) = app.default_window_icon() {
+                    tray = tray.icon(icon.clone());
+                }
+                tray.build(app)?;
             }
-            tray.build(app)?;
             Ok(())
-        })
-        .on_window_event(|w, ev| {
+        });
+
+    #[cfg(desktop)]
+    {
+        b = b.on_window_event(|w, ev| {
             if let (WindowEvent::CloseRequested { api, .. }, "main") = (ev, w.label()) {
                 let keep = w
                     .app_handle()
@@ -494,12 +577,32 @@ pub fn run() {
                     let _ = w.hide();
                 }
             }
-        })
-        .invoke_handler(tauri::generate_handler![
-            list, resolve, add, pause, resume, start_now, remove, set_speed_limit, set_after, settings, set_setting,
-            new_pairing_token, open_file, open_folder, video_probe, tools, install_tool, verify, take_pending, peek, open_main, open_progress, quit,
-            open_torrent_file, torrent_files, take_launch, assoc_status, set_assoc, open_default_apps, selftest::selftest_note, license_status, activate, deactivate, open_link, request_key
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running Haul");
+        });
+    }
+
+    b.invoke_handler(tauri::generate_handler![
+        list, resolve, add, pause, resume, start_now, remove, set_speed_limit, set_after, settings, set_setting,
+        new_pairing_token, open_file, open_folder, video_probe, tools, install_tool, verify, take_pending, peek, open_main, open_progress, quit,
+        open_torrent_file, torrent_files, take_launch, receive_share, assoc_status, set_assoc, open_default_apps, selftest_note, license_status, activate, deactivate, open_link, request_key
+    ])
+    .run(tauri::generate_context!())
+    .expect("error while running Haul");
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::extract_shared_url;
+
+    #[test]
+    fn extracts_url_from_android_share_text() {
+        assert_eq!(
+            extract_shared_url("Watch this awesome video! https://youtu.be/dQw4w9WgXcQ?si=abc").as_deref(),
+            Some("https://youtu.be/dQw4w9WgXcQ?si=abc")
+        );
+        assert_eq!(
+            extract_shared_url("magnet:?xt=urn:btih:ABCDEF123456").as_deref(),
+            Some("magnet:?xt=urn:btih:ABCDEF123456")
+        );
+        assert_eq!(extract_shared_url("just plain text without a link"), None);
+    }
 }
